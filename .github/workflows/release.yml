@@ -1,0 +1,133 @@
+name: Publicar versão
+# Gera e testa os instaladores de todos os sistemas e só então publica a release completa, com o manifesto de atualização.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Ramo ou etiqueta de onde sai a versão
+        required: true
+        default: main
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    name: ${{ matrix.nome }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: macOS Intel, os: macos-15-intel, alvo: --mac --x64, app: "release/mac/GCP Design Studio.app/Contents/MacOS/GCP Design Studio" }
+          - { nome: macOS Apple Silicon, os: macos-latest, alvo: --mac --arm64, app: "release/mac-arm64/GCP Design Studio.app/Contents/MacOS/GCP Design Studio" }
+          - { nome: Windows, os: windows-latest, alvo: --win --x64, app: "release/win-unpacked/GCP Design Studio.exe" }
+          - { nome: Linux, os: ubuntu-22.04, alvo: --linux --x64, app: release/linux-unpacked/gcp-design-studio }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Ferramentas do Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools xvfb desktop-file-utils libgbm1 libnss3 libasound2 libgtk-3-0
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Gerar os instaladores
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx --no-install electron-builder ${{ matrix.alvo }} --publish never
+      - name: Testar o aplicativo empacotado
+        shell: bash
+        timeout-minutes: 15
+        env:
+          APLICATIVO: ${{ matrix.app }}
+        run: |
+          rodar() { if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a "$@"; else "$@"; fi; }
+          for parte in basico conector ia exportar; do rodar node scripts/smoke.mjs "$parte" "--app=$APLICATIVO"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instaladores-${{ matrix.nome }}
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.deb
+            release/*.rpm
+            release/*.AppImage
+            release/*.tar.gz
+  arch:
+    name: Pacote do Arch Linux
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: instaladores-Linux
+          path: release
+      - name: Montar e instalar
+        run: |
+          node scripts/prepare-arch.mjs release/*-linux-amd64.deb
+          VERSAO=$(node -p 'require("./package.json").version')
+          cp release/*-linux-amd64.deb packaging/archlinux/
+          cp LICENSE "packaging/archlinux/LICENSE-$VERSAO"
+          docker run --rm -v "$PWD:/work" -w /work/packaging/archlinux archlinux:base-devel bash -euc '
+            pacman -Syu --noconfirm
+            useradd -m montar && chown -R montar .
+            echo "montar ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/montar
+            su montar -c "makepkg -s --noconfirm"
+            pacman -U --noconfirm ./*.pkg.tar.zst
+            test -u /usr/lib/gcp-design-studio/chrome-sandbox
+            test -x /usr/bin/gcp-design-studio
+            ! ldd /usr/lib/gcp-design-studio/gcp-design-studio | grep "not found"
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instaladores-Arch
+          if-no-files-found: error
+          path: |
+            packaging/archlinux/*.pkg.tar.zst
+            packaging/archlinux/PKGBUILD
+  publicar:
+    name: Release no GitHub
+    needs: [build, arch]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          path: arquivos
+          merge-multiple: true
+      - name: Manifesto e publicação
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSAO=$(node -p 'require("./package.json").version')
+          node scripts/manifesto.mjs arquivos
+          rm -f arquivos/PKGBUILD
+          mv arquivos/notas.md .
+          # Primeiro um rascunho: a versão só aparece para quem usa o aplicativo com todos os arquivos no lugar.
+          gh release create "v$VERSAO" --draft --target "$(git rev-parse HEAD)" --title "GCP Design Studio $VERSAO" --notes-file notas.md arquivos/*
+          gh release edit "v$VERSAO" --draft=false --latest

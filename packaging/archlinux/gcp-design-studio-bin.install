@@ -1,0 +1,8 @@
+_menus() {
+  update-desktop-database -q /usr/share/applications 2>/dev/null || true
+  update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+  gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
+}
+post_install() { _menus; }
+post_upgrade() { _menus; }
+post_remove() { _menus; }

@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx", "strict": false, "skipLibCheck": true, "noEmit": true, "esModuleInterop": true, "resolveJsonModule": true, "isolatedModules": true,
+    "types": ["node", "vite/client"], "allowImportingTsExtensions": true,
+    "paths": { "firebase/firestore": ["./src/engine/shims/firestore.ts"], "firebase/database": ["./src/engine/shims/database.ts"] }
+  },
+  "include": ["src"]
+}

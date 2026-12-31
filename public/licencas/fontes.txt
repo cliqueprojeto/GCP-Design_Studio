@@ -1,0 +1,113 @@
+Fontes que acompanham o GCP Design Studio
+
+Os textos completos estão em OFL-1.1.txt, Apache-2.0.txt e UFL-1.0.txt. Os arquivos foram convertidos para WOFF2, com o conjunto latino de caracteres.
+
+- abril-fatface: OFL-1.1. Copyright (c) 2011, Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface"
+- albert-sans: OFL-1.1. Copyright 2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans)
+- alfa-slab-one: OFL-1.1. Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl | info@jmsole.cl), with Reserved Font Name "Alfa Slab".
+- amatic-sc: OFL-1.1. Copyright 2015 The Amatic SC Project Authors (https://github.com/googlefonts/AmaticSC)
+- anton: OFL-1.1. Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+- archivo-black: OFL-1.1. Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack)
+- archivo: OFL-1.1. Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+- arimo: OFL-1.1. Copyright 2020 The Arimo Project Authors (https://github.com/googlefonts/arimo)
+- arvo: OFL-1.1. Copyright (c) 2010 Anton Koovit.
+- bangers: OFL-1.1. Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+- barlow: OFL-1.1. Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+- barlow-condensed: OFL-1.1. Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+- be-vietnam-pro: OFL-1.1. Copyright 2021 The Be Vietnam Pro Project Authors (https://github.com/bettergui/BeVietnamPro)
+- bebas-neue: OFL-1.1. Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)
+- bitter: OFL-1.1. Copyright 2011 The Bitter Project Authors (https://github.com/solmatas/BitterPro)
+- bungee: OFL-1.1. Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+- caladea: OFL-1.1. Copyright 2012 The Caladea Project Authors (https://github.com/huertatipografica/Caladea)
+- cardo: OFL-1.1. Copyright (c) 2002-2011, David J. Perry (hospes02@scholarsfonts.net)
+- carlito: OFL-1.1. Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito)
+- caveat: OFL-1.1. Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+- cinzel: OFL-1.1. Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+- comic-neue: OFL-1.1. Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)
+- cormorant-garamond: OFL-1.1. Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+- cousine: OFL-1.1. Copyright 2026 The Cousine Project Authors (https://github.com/googlefonts/cousine)
+- crimson-text: OFL-1.1. Copyright 2010 The Crimson Text Project Authors (https://github.com/googlefonts/Crimson)
+- dancing-script: OFL-1.1. Copyright 2016 The Dancing Script Project Authors (https://github.com/googlefonts/DancingScript), with Reserved Font Name "Dancing Script".
+- didact-gothic: OFL-1.1. Copyright 2016 The Didact Gothic Project Authors (il.basso.buffo@gmail.com)
+- dm-sans: OFL-1.1. Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+- dm-serif-display: OFL-1.1. Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC.
+- domine: OFL-1.1. Copyright 2020 The Domine Project Authors (https://github.com/googlefonts/domine)
+- eb-garamond: OFL-1.1. Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+- exo: OFL-1.1. Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)
+- figtree: OFL-1.1. Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+- fira-code: OFL-1.1. Copyright 2014-2020 The Fira Code Project Authors (https://github.com/tonsky/FiraCode)
+- fira-sans: OFL-1.1. Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A.
+- fraunces: OFL-1.1. Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)
+- fredoka: OFL-1.1. Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+- gelasio: OFL-1.1. Copyright 2022 The Gelasio Project Authors (https://github.com/SorkinType/Gelasio)
+- great-vibes: OFL-1.1. Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
+- hanken-grotesk: OFL-1.1. Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
+- ibm-plex-sans: OFL-1.1. Copyright 2019 IBM Corp. All rights reserved.
+- indie-flower: OFL-1.1. Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+- inter: OFL-1.1. Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+- jetbrains-mono: OFL-1.1. Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+- josefin-sans: OFL-1.1. Copyright 2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master), with Reserved Font Name "Josefin Sans".
+- jost: OFL-1.1. Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
+- kalam: OFL-1.1. Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
+- kanit: OFL-1.1. Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
+- karla: OFL-1.1. Copyright 2019 The Karla Project Authors (https://github.com/googlefonts/karla)
+- lato: OFL-1.1. Copyright (c) 2010-2011 by tyPoland Lukasz Dziedzic with Reserved Font Name "Lato". Licensed under the SIL Open Font License, Version 1.1.
+- league-spartan: OFL-1.1. Copyright 2020 The League Spartan Project Authors (https://github.com/theleagueof/league-spartan)
+- lexend: OFL-1.1. Copyright 2019 The Lexend Project Authors (https://github.com/googlefonts/lexend)
+- libre-baskerville: OFL-1.1. Copyright 2012 The Libre Baskerville Project Authors (https://github.com/impallari/Libre-Baskerville)
+- libre-franklin: OFL-1.1. Copyright 2020 The Libre Franklin Project Authors (https://github.com/googlefonts/Libre-Franklin)
+- lilita-one: OFL-1.1. Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names "Lilita One"
+- lobster: OFL-1.1. Copyright 2010 The Lobster Project Authors (https://github.com/impallari/The-Lobster-Font), with Reserved Font Name "Lobster".
+- lora: OFL-1.1. Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".
+- manrope: OFL-1.1. Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+- merriweather: OFL-1.1. Copyright 2024 The Merriweather Project Authors (https://github.com/EbenSorkin/Merriweather4) with Reserved Font Name "Merriweather".
+- monoton: OFL-1.1. Copyright (c) 2011 by vernon adams. All rights reserved.
+- montserrat: OFL-1.1. Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+- mulish: OFL-1.1. Copyright 2016 The Mulish Project Authors (https://github.com/googlefonts/mulish)
+- noto-sans: OFL-1.1. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+- noto-serif: OFL-1.1. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+- nunito: OFL-1.1. Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+- open-sans: OFL-1.1. Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
+- oswald: OFL-1.1. Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+- outfit: OFL-1.1. Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+- pacifico: OFL-1.1. Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico)
+- parisienne: OFL-1.1. Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Parisienne"
+- passion-one: OFL-1.1. Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Name "Passion"
+- patrick-hand: OFL-1.1. Copyright (c) 2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)
+- paytone-one: OFL-1.1. Copyright 2011 The Paytone Project Authors (https://github.com/googlefonts/paytoneFont)
+- permanent-marker: Apache-2.0. Copyright (c) 2010 by Font Diner, Inc. All rights reserved.
+- playfair-display: OFL-1.1. Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display".
+- plus-jakarta-sans: OFL-1.1. Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+- poppins: OFL-1.1. Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
+- prata: OFL-1.1. Copyright 2011 The Prata Project Authors (contact@cyreal.org)
+- pt-sans: OFL-1.1. Copyright © 2009 ParaType Ltd. All rights reserved.
+- pt-serif: OFL-1.1. Copyright © 2010 ParaType Ltd. All rights reserved.
+- public-sans: OFL-1.1. Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)
+- questrial: OFL-1.1. Copyright 2011 The Questrial Project Authors (https://github.com/googlefonts/questrial)
+- quicksand: OFL-1.1. Copyright 2019 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily.git), with Reserved Font Name "Quicksand"
+- raleway: OFL-1.1. Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name "Raleway".
+- red-hat-display: OFL-1.1. Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
+- righteous: OFL-1.1. Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous"
+- roboto-condensed: OFL-1.1. Copyright 2011 Google Inc. All Rights Reserved.
+- roboto: OFL-1.1. Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+- rubik: OFL-1.1. Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
+- sacramento: OFL-1.1. Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Sacramento"
+- satisfy: Apache-2.0. Copyright (c) 2011 by Font Diner, Inc. All rights reserved.
+- shadows-into-light: OFL-1.1. Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+- sora: OFL-1.1. Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
+- source-sans: OFL-1.1. © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’
+- source-serif: OFL-1.1. © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
+- space-grotesk: OFL-1.1. Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+- space-mono: OFL-1.1. Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono)
+- spectral: OFL-1.1. Copyright 2017 The Spectral Project Authors (https://github.com/productiontype/Spectral)
+- staatliches: OFL-1.1. Copyright 2018 The Staatliches Project Authors (https://github.com/googlefonts/staatliches)
+- syne: OFL-1.1. Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)
+- teko: OFL-1.1. Copyright 2023 The Teko Project Authors (https://www.github.com/googlefonts/teko)
+- tinos: OFL-1.1. Copyright 2026 The Tinos Project Authors (https://github.com/googlefonts/tinos)
+- titillium-web: OFL-1.1. Copyright (c) 2009-2011 by Accademia di Belle Arti di Urbino and students of MA course of Visual design. Some rights reserved.
+- ubuntu: UFL-1.0. Copyright 2011 Canonical Ltd. Licensed under the Ubuntu Font Licence 1.0
+- unbounded: OFL-1.1. Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+- urbanist: OFL-1.1. Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist)
+- work-sans: OFL-1.1. Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)
+- yellowtail: Apache-2.0. Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html
+- zilla-slab: OFL-1.1. Copyright 2017, The Mozilla Foundation

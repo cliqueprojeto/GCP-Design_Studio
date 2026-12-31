@@ -1,0 +1,208 @@
+{
+  "name": "gcp-design-studio",
+  "version": "1.0.0",
+  "description": "Estúdio de apresentações e design gráfico para o computador: slides, quadro livre, fotos, vetores e exportação",
+  "author": "Bruno Albertini | Gestão Cultural Pro",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/cliqueprojeto/GCP-Design_Studio",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cliqueprojeto/GCP-Design_Studio.git"
+  },
+  "main": "dist/main/index.cjs",
+  "desktopName": "gcp-design-studio.desktop",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.mts",
+    "test:app": "node scripts/smoke.mjs",
+    "sync:engine": "node scripts/sync-engine.mjs",
+    "icons": "node scripts/icons.mjs",
+    "i18n": "tsx scripts/i18n-extract.mjs",
+    "screenshots": "node scripts/smoke.mjs --telas",
+    "pack:mac:x64": "npm run build && electron-builder --mac --x64 --publish never",
+    "pack:mac:arm64": "npm run build && electron-builder --mac --arm64 --publish never",
+    "pack:win": "npm run build && electron-builder --win --x64 --publish never",
+    "pack:linux": "npm run build && electron-builder --linux --x64 --publish never",
+    "licencas": "node scripts/licencas.mjs",
+    "publicar": "node scripts/publicar.mjs"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@excalidraw/excalidraw": "^0.18.0",
+    "@mediapipe/tasks-vision": "^0.10.35",
+    "@napi-rs/canvas": "^1.1.0",
+    "@tailwindcss/vite": "^4.1.18",
+    "@tiptap/core": "^3.0.0",
+    "@tiptap/extension-image": "^3.35.4",
+    "@tiptap/extension-table": "^3.35.4",
+    "@tiptap/pm": "^3.35.4",
+    "@tiptap/react": "^3.35.4",
+    "@tiptap/starter-kit": "^3.35.4",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.0",
+    "fontkit": "^2.0.4",
+    "jspdf": "^3.0.4",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.554.0",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "5.4.296",
+    "playwright-core": "^1.64.0",
+    "pptxgenjs": "^4.0.1",
+    "qrcode-generator": "^1.4.4",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9",
+    "svg2pdf.js": "^2.7.0",
+    "tailwindcss": "^4.1.18",
+    "tsx": "^4.23.0",
+    "typescript": "~5.8.2",
+    "vite": "^6.4.6",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.29"
+  },
+  "build": {
+    "appId": "br.com.gestaoculturalpro.designstudio",
+    "productName": "GCP Design Studio",
+    "copyright": "Copyright © 2026 Bruno Albertini | Gestão Cultural Pro",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "compression": "normal",
+    "electronLanguages": [
+      "pt-BR",
+      "pt_BR",
+      "en",
+      "en-US",
+      "es"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "gcpdesign",
+        "mimeType": "application/vnd.gcp.design",
+        "name": "Apresentação do GCP Design Studio",
+        "description": "Apresentação do GCP Design Studio",
+        "role": "Editor"
+      }
+    ],
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.graphics-design",
+      "icon": "assets/icon-mac.png",
+      "artifactName": "GCP-Design-Studio-${version}-macOS-${arch}.${ext}",
+      "identity": "-",
+      "notarize": false,
+      "hardenedRuntime": true,
+      "entitlements": "assets/entitlements.mac.plist",
+      "entitlementsInherit": "assets/entitlements.mac.plist",
+      "minimumSystemVersion": "13.0",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "O microfone é usado para gravar a narração das apresentações.",
+        "NSCameraUsageDescription": "A câmera é usada para aparecer na gravação das apresentações."
+      }
+    },
+    "dmg": {
+      "title": "GCP Design Studio ${version}",
+      "background": "assets/dmg.png",
+      "icon": "assets/icon-mac.png",
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "iconSize": 104,
+      "contents": [
+        {
+          "x": 160,
+          "y": 205,
+          "type": "file"
+        },
+        {
+          "x": 440,
+          "y": 205,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GCP Design Studio",
+      "menuCategory": "Gestão Cultural Pro",
+      "language": "1046",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "GCP-Design-Studio-Instalador-${version}-${arch}.${ext}",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "GCP-Design-Studio-Portatil-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "deb",
+        "rpm",
+        "AppImage",
+        "tar.gz"
+      ],
+      "executableName": "gcp-design-studio",
+      "artifactName": "GCP-Design-Studio-${version}-linux-${arch}.${ext}",
+      "category": "Graphics",
+      "icon": "assets/icons",
+      "syncDesktopName": true,
+      "maintainer": "Bruno Albertini <cliqueprojeto@users.noreply.github.com>",
+      "executableArgs": [
+        "%F"
+      ],
+      "extraFiles": [
+        {
+          "from": "packaging/linux/instalar.sh",
+          "to": "instalar.sh"
+        },
+        {
+          "from": "assets/icons",
+          "to": "icones"
+        }
+      ]
+    }
+  }
+}
