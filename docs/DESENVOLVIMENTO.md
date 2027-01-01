@@ -20,6 +20,8 @@ A janela não tem acesso ao Node.js. Ela abre em `gcpds://app/`, com política d
 
 Se um trecho mudar na origem, o comando para e diz qual. `src/engine/shims` imita as funções de banco que o motor usa, gravando no banco local.
 
+As telas próprias do computador que o motor usa ficam em `src/app/editor`: janela de links, janela Trazer conteúdo (no lugar da `AddContentDialog` da Web), leitura de Word, Excel e texto (`files.ts`), capa dos vídeos e gravações guardadas.
+
 ## Dados
 
 - Pasta de dados do sistema (`~/Library/Application Support/GCP Design Studio` no macOS): banco SQLite, mídias e configurações.
@@ -32,7 +34,13 @@ Se um trecho mudar na origem, o comando para e diz qual. `src/engine/shims` imit
 
 ## Conector
 
-`src/main/connector.ts` liga um servidor MCP em `127.0.0.1` (porta 47831), com senha e conferência de `Host` e `Origin`. O Claude Desktop fala com ele pela ponte `ponte.cjs`, que abre o aplicativo se ele estiver fechado. As ferramentas estão em `src/main/mcp`.
+`src/main/connector.ts` liga um servidor MCP em `127.0.0.1` (porta 47831), com senha e conferência de `Host` e `Origin`. O Claude fala com ele pela ponte `ponte.cjs` (`mcp/stdio.ts`). Ela responde sozinha à conexão e à lista de ferramentas, guardada em `ferramentas.json`, e só abre o aplicativo quando uma ferramenta é usada. Se outro programa estiver na porta, ela percebe pela senha recusada e abre o aplicativo, que escolhe outra porta. Nenhum pedido pode ficar sem resposta nem voltar com `id` nulo: o Claude esperaria dois minutos e desistiria do conector.
+
+`src/main/extension.ts` gera a extensão `.mcpb`, com nome e ícone, e o aplicativo a abre no Claude, que pede um clique em Instalar. A instalação é percebida pela pasta `Claude Extensions`. O registro em `claude_desktop_config.json` ficou como alternativa, sem ícone. As ferramentas estão em `src/main/mcp`. O registro no Claude Code é gravado direto em `~/.claude.json`, sem o comando `claude`.
+
+## Links para arquivos
+
+`src/main/links.ts` abre arquivos e pastas. Programas são sempre recusados, e um caminho que não foi escolhido neste computador só abre depois de perguntar, porque a apresentação pode ter vindo de outra pessoa.
 
 ## Idiomas
 
@@ -43,7 +51,7 @@ Os textos são escritos em português e traduzidos na tela por `src/app/i18n.ts`
 ```bash
 npm run typecheck
 npm test                                # dados, IA com servidor falso, conector, atualização e instalador do Linux
-npm run build && npm run test:app       # aplicativo aberto: basico, exportar, conector, midia, ia
+npm run build && npm run test:app       # aplicativo aberto: basico, links, conteudo, gravacao, exportar, conector, midia, ia
 npm run test:app -- basico "--app=release/mac/GCP Design Studio.app/Contents/MacOS/GCP Design Studio"
 npm run screenshots                     # gera docs/screenshots
 ```
@@ -57,7 +65,7 @@ Os testes usam pastas descartáveis e conferem, no fim, que a configuração do 
 3. `npm run publicar` confere tudo sem enviar nada.
 4. `npm run publicar -- --enviar` envia o código e pede ao GitHub os instaladores.
 
-O fluxo `release.yml` gera e testa macOS Intel, macOS Apple Silicon, Windows, Linux e Arch. Só com todos os arquivos prontos ele publica a versão, com `atualizacao.json`, que avisa os aplicativos instalados.
+O fluxo `release.yml` gera e testa macOS Intel, macOS Apple Silicon, Windows, Linux e Arch. Além do aplicativo empacotado, ele instala e abre o instalador do Windows, o `.deb`, o `.rpm`, o tar.gz e o pacote do Arch. Só com todos os arquivos prontos ele publica a versão, com `atualizacao.json`, que avisa os aplicativos instalados.
 
 | Sistema | Como a atualização é aplicada |
 |---|---|

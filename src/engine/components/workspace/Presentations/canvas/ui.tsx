@@ -5,6 +5,7 @@ import { Check, ChevronDown, FileText, Globe, Mail, Plus, X } from 'lucide-react
 import type { Project } from '../../../../types';
 import type { NodeLink } from './types';
 import { t } from './strings';
+import { openFile } from '../../../../../app/editor/links';
 export { youtubeId } from './media';
 
 export interface PageInfo { id: string; title: string; detail?: string; private?: boolean }
@@ -18,6 +19,7 @@ export interface CanvasHost {
     upload: (file: File) => Promise<string>;
     toast: (type: 'success' | 'error' | 'info' | 'warning', title: string, message?: string) => void;
     openPage: (id: string) => void;
+    goSlide?: (id: string) => void;
     /** Conta-gotas: colhe a cor de qualquer ponto da tela. */
     pickColor?: () => Promise<string | null>;
 }
@@ -155,10 +157,10 @@ export function TextPrompt({ title, value = '', placeholder, onDone }: { title: 
 
 const linkUrl = (link: NodeLink) => (link.type === 'email' ? 'mailto:' + link.target : /^(https?:|mailto:|tel:)/i.test(link.target) ? link.target : 'https://' + link.target.replace(/^[a-z]+:/i, ''));
 export const hasLink = (link?: NodeLink): link is NodeLink => Boolean(link && link.type !== 'none' && link.target);
-export const externalUrl = (link?: NodeLink) => (hasLink(link) && link.type !== 'page' ? linkUrl(link) : '');
+export const externalUrl = (link?: NodeLink) => (hasLink(link) && !['page', 'slide', 'file'].includes(link.type) ? linkUrl(link) : '');
 export const followLink = (host: CanvasHost, link?: NodeLink) => {
     if (!hasLink(link)) return false;
-    if (link.type === 'page') host.openPage(link.target); else window.open(linkUrl(link), '_blank', 'noopener,noreferrer');
+    if (link.type === 'file') void openFile(link.target, host.toast); else if (link.type === 'slide') host.goSlide?.(link.target); else if (link.type === 'page') host.openPage(link.target); else window.open(linkUrl(link), '_blank', 'noopener,noreferrer');
     return true;
 };
 export function PageList({ onPick, selected }: { onPick: (page: PageInfo) => void; selected?: string }) {

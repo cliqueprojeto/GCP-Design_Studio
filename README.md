@@ -85,9 +85,10 @@ O histórico completo está em [HISTORICO.md](HISTORICO.md).
 
 | | Para | Destaques |
 |---|---|---|
-| 📥 | **Importar** | PowerPoint (`.pptx`), PDF, Excalidraw e o arquivo próprio `.gcpdesign` |
+| 📥 | **Trazer conteúdo** | Word, Excel, CSV, PDF, PowerPoint, fotos, texto colado e slides de outras apresentações, com prévia para escolher o que entra. Também Excalidraw e o arquivo próprio `.gcpdesign` |
 | 🎤 | **Apresentar** | Tela cheia, laser, caneta e janela do apresentador com notas |
-| 🎬 | **Vídeo** | Exportação dos slides e gravação com narração e câmera |
+| 🔗 | **Links** | Internet, rede local, arquivo ou pasta do computador, slide, e-mail, telefone e WhatsApp, com Ctrl+K ou o botão direito |
+| 🎬 | **Vídeo** | Exportação dos slides e gravação com narração e câmera, que pode virar um slide |
 | 📄 | **PDF** | Com imagens ou vetorial |
 | 📊 | **PowerPoint** | Arquivo editável |
 | 🖋️ | **SVG** | Com texto em curvas ou editável, para Illustrator, InDesign, Inkscape e GIMP |
@@ -102,7 +103,7 @@ O histórico completo está em [HISTORICO.md](HISTORICO.md).
 
 ### 🔌 Conector para o Claude
 
-Com um botão, o Claude Desktop passa a criar, conferir e ajustar apresentações no seu computador. O conector funciona só em endereço local, protegido por senha, não exclui nada, e cada mudança fica no histórico de versões. Vem desligado.
+Com um botão, sem terminal, o Claude recebe a extensão do GCP Design Studio, que aparece com ícone entre os conectores. Peça na conversa e ele cria, confere e ajusta apresentações no seu computador; o aplicativo abre sozinho quando for preciso. O Claude Code também conecta com um clique. O conector funciona só em endereço local, protegido por senha, não exclui nada, e cada mudança fica no histórico de versões. Vem desligado.
 
 ### 🌗 Interface
 
@@ -122,18 +123,18 @@ Baixe o arquivo do seu sistema na [página da última versão](https://github.co
 | **macOS Intel** (13 ou mais novo) | `GCP-Design-Studio-x.y.z-macOS-x64.dmg` | Abra o DMG e arraste o GCP Design Studio para **Aplicativos**. |
 | **macOS Apple Silicon, série M** (13 ou mais novo) | `GCP-Design-Studio-x.y.z-macOS-arm64.dmg` | Abra o DMG e arraste o GCP Design Studio para **Aplicativos**. |
 | **Windows 10/11** | `GCP-Design-Studio-Instalador-x.y.z-x64.exe` | Dê dois cliques e avance. |
-| **Windows (sem instalar)** | `GCP-Design-Studio-Portatil-x.y.z-x64.exe` | Dois cliques e use. |
-| **Arch, BigLinux, Manjaro** | `gcp-design-studio-bin-x.y.z-1-x86_64.pkg.tar.zst` | Abra pelo Pamac (**Instalar pacotes locais**). |
+| **Windows (sem instalar)** | `GCP-Design-Studio-Portatil-x.y.z-x64.exe` | Dois cliques e use. Para o conector do Claude, prefira o instalador. |
+| **Arch, BigLinux, Omarchy, Manjaro** | `gcp-design-studio-bin-x.y.z-1-x86_64.pkg.tar.zst` | Dê dois cliques (abre no gerenciador de pacotes, como Pamac ou Octopi) e confirme. |
 | **Debian, Ubuntu, Mint** | `GCP-Design-Studio-x.y.z-linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
 | **Fedora, openSUSE** | `GCP-Design-Studio-x.y.z-linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
-| **Qualquer Linux (tar.gz)** | `GCP-Design-Studio-x.y.z-linux-x64.tar.gz` | Extraia e rode `./instalar.sh`. |
+| **Qualquer Linux (tar.gz)** | `GCP-Design-Studio-x.y.z-linux-x64.tar.gz` | Extraia, dê dois cliques em `instalar.sh` e escolha **Executar**. O sistema pede a senha. |
 | **Qualquer Linux (AppImage)** | `GCP-Design-Studio-x.y.z-linux-x86_64.AppImage` | Torne executável e abra. |
 
 <details>
 <summary><b>Instalar pelo terminal (Linux)</b></summary>
 
 ```bash
-# Arch / BigLinux / Manjaro
+# Arch / BigLinux / Omarchy / Manjaro
 sudo pacman -U ./gcp-design-studio-bin-*-x86_64.pkg.tar.zst
 
 # Debian / Ubuntu / Mint
@@ -159,7 +160,7 @@ cd GCP-Design-Studio-*-linux-x64 && ./instalar.sh
 <details>
 <summary><b>Verificar a integridade do download</b></summary>
 
-O SHA-256 de cada arquivo está nas notas da própria versão. Compare com o resultado de `shasum -a 256 arquivo` (macOS e Linux) ou `Get-FileHash arquivo` (Windows).
+O SHA-256 de cada arquivo está nas notas da própria versão e em `SHA256SUMS.txt`. Compare com o resultado de `shasum -a 256 arquivo` (macOS e Linux) ou `Get-FileHash arquivo` (Windows).
 </details>
 
 <a id="telas"></a>
@@ -241,7 +242,7 @@ Desenvolvido por **Bruno Albertini | Gestão Cultural Pro**.
 - **Edit images**: background removal, smart cutout, element detection, eraser, color replacement, layers, masks and mosaics, all processed locally.
 - **Present and export**: presenter window, narration recording, video, PDF (including vector), PowerPoint, PNG and SVG. Imports PowerPoint, PDF and Excalidraw.
 - **Optional AI**: your own key (Gemini, Claude, OpenAI, OpenRouter, Groq, Mistral, DeepSeek) or a local model (Ollama, LM Studio). Changes appear as a preview before you apply them.
-- **Connector for Claude**: lets Claude Desktop create, check and adjust presentations locally. Off by default.
+- **Connector for Claude**: lets Claude Desktop and Claude Code create, check and adjust presentations locally. Off by default.
 - **Interface**: six themes, three languages detected from your system, backup and in-app updates.
 
 Download the installer for your system from the [latest release](https://github.com/cliqueprojeto/GCP-Design_Studio/releases/latest). On macOS, the first launch must be allowed in **System Settings › Privacy & Security › Open Anyway**. Free software under the [GPL-3.0](LICENSE). Developed by **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br). [Support the project](https://donate.stripe.com/fZu4gzeBSfhbd7451F6Ri00).
@@ -256,7 +257,7 @@ Download the installer for your system from the [latest release](https://github.
 - **Editar imágenes**: quitar el fondo, recorte inteligente, detección de elementos, borrador, cambio de colores, capas, máscaras y mosaicos, todo procesado en tu equipo.
 - **Presentar y exportar**: ventana del presentador, grabación con narración, vídeo, PDF (también vectorial), PowerPoint, PNG y SVG. Importa PowerPoint, PDF y Excalidraw.
 - **Inteligencia artificial opcional**: con tu propia clave (Gemini, Claude, OpenAI, OpenRouter, Groq, Mistral, DeepSeek) o con un modelo local (Ollama, LM Studio). Los cambios aparecen como vista previa antes de aplicarlos.
-- **Conector para Claude**: permite que Claude Desktop cree, revise y ajuste presentaciones en tu equipo. Viene desactivado.
+- **Conector para Claude**: permite que Claude Desktop y Claude Code creen, revisen y ajusten presentaciones en tu equipo. Viene desactivado.
 - **Interfaz**: seis temas, tres idiomas según tu sistema, copia de seguridad y actualización dentro de la aplicación.
 
 Descarga el instalador de tu sistema en la [última versión](https://github.com/cliqueprojeto/GCP-Design_Studio/releases/latest). En macOS, la primera apertura se autoriza en **Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente**. Software libre bajo la [GPL-3.0](LICENSE). Desarrollado por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br). [Apoya el proyecto](https://donate.stripe.com/fZu4gzeBSfhbd7451F6Ri00).

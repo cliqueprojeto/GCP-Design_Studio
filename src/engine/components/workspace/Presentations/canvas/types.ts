@@ -2,7 +2,7 @@
 export type Side = 't' | 'r' | 'b' | 'l';
 export type EdgeDash = 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'zigzag' | 'wave' | 'double' | 'glow';
 export type Transition = 'fly' | 'smooth' | 'fade' | 'slide' | 'none';
-export interface NodeLink { type: 'none' | 'page' | 'url' | 'email'; target: string; label?: string }
+export interface NodeLink { type: 'none' | 'page' | 'url' | 'email' | 'slide' | 'file'; target: string; label?: string }
 export type ChartType = 'column' | 'bar' | 'columnGroup' | 'columnStack' | 'barStack' | 'line' | 'lines' | 'pie' | 'donut' | 'half' | 'area' | 'areaStack' | 'dots' | 'scatter' | 'radar' | 'funnel' | 'progress' | 'people' | 'kpi';
 /** De onde vêm os números, para atualizar depois. */
 export interface ChartLink { kind: 'database' | 'budget' | /** Tabela da própria apresentação: acompanha sozinho. */ 'table'; id: string; name: string; /** Campo que agrupa e campo somado; sem o segundo, conta as linhas. */ by: string; value?: string; op?: 'sum' | 'avg' | 'count'; updatedAt?: string }
@@ -51,7 +51,7 @@ export interface CanvasNode {
     z?: number;
     color: string;
     text?: string;
-    media?: { type: 'youtube' | 'audio' | 'video'; src: string; name?: string };
+    media?: { type: 'youtube' | 'audio' | 'video'; src: string; name?: string; /** Imagem que aparece com o vídeo parado. */ poster?: string };
     /** Documento do GCP incorporado. O título é o do momento da inclusão e serve de reserva. */
     pageId?: string; pageTitle?: string;
     src?: string;

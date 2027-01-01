@@ -1,5 +1,5 @@
 /**
- * Junta os arquivos de uma versão e escreve atualizacao.json (lido pelo aplicativo instalado) e notas.md (texto da release).
+ * Junta os arquivos de uma versão e escreve atualizacao.json (lido pelo aplicativo instalado), SHA256SUMS.txt e notas.md (texto da release).
  * Para se faltar algum sistema, para nenhuma versão sair incompleta. Uso: node scripts/manifesto.mjs pasta-com-os-arquivos
  */
 import { createHash } from 'node:crypto';
@@ -33,5 +33,6 @@ if (process.argv[1]?.endsWith('manifesto.mjs')) {
     const folder = process.argv[2] || 'release', { version } = JSON.parse(readFileSync('package.json', 'utf8'));
     const out = await manifest(folder, version, JSON.parse(readFileSync('assets/novidades.json', 'utf8')));
     writeFileSync(join(folder, 'atualizacao.json'), JSON.stringify(out.update, null, 1)); writeFileSync(join(folder, 'notas.md'), out.notes);
+    writeFileSync(join(folder, 'SHA256SUMS.txt'), out.update.files.map(f => `${f.sha256}  ${f.name}\n`).join(''));
     console.log(`Manifesto da versão ${version}: ${out.update.files.length} arquivos.`);
 }

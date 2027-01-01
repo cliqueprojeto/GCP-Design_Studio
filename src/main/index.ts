@@ -1,11 +1,13 @@
 /** Processo principal: janela, dados, arquivos, IA, conector e atualizações. Autoria: Bruno Albertini | Gestão Cultural Pro. */
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, screen, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import type { AiProvider, AiRequest, AiSettings, AppInfo, Channel, ListRequest, Settings, StudioEvent, UpdateInfo, WriteOp } from '../shared/bridge';
 import { invoke as askAi, listModels, probe, PROVIDERS, ready as aiReady, type Target } from './ai';
+import { describe, keepCopy, openTarget, type LinkTools } from './links';
 import { readBackup, writeBackup } from './backup';
 import { Connector } from './connector';
 import { Store } from './db';
@@ -52,8 +54,20 @@ const desk: Desk = {
     open: id => { void ensureWindow(true).then(() => { show(); send('deck:open', id); }); },
     name: () => settings.value.name,
 };
-const connector = new Connector(settings, desk, { version: app.getVersion(), data: app.getPath('userData'), script: join(__dirname, 'ponte.cjs'), app: process.env.APPIMAGE || process.execPath, appArgs: app.isPackaged ? [] : [app.getAppPath()], configFile: TEST ? join(app.getPath('userData'), 'claude', 'claude_desktop_config.json') : undefined });
+const connector = new Connector(settings, desk, { version: app.getVersion(), data: app.getPath('userData'), script: join(__dirname, 'ponte.cjs'), icon: join(__dirname, 'conector.png'), deliver: file => deliver(file), port: TEST ? 0 : undefined, app: process.env.APPIMAGE || process.execPath, appArgs: app.isPackaged ? [] : [app.getAppPath()], configFile: TEST ? join(app.getPath('userData'), 'claude', 'claude_desktop_config.json') : undefined, codeFile: TEST ? join(app.getPath('userData'), 'claude', '.claude.json') : undefined });
 
+/** Abre a extensão no Claude, mesmo que outro programa esteja associado ao arquivo. Nos testes, nada é aberto. */
+const deliver = async (file: string) => {
+    if (TEST) return !existsSync(join(app.getPath('userData'), 'sem-claude'));
+    if (process.platform === 'darwin') return new Promise<boolean>(done => execFile('/usr/bin/open', ['-b', 'com.anthropic.claudefordesktop', file], error => done(!error)));
+    return !(await shell.openPath(file));
+};
+/** Links para arquivos: o que a pessoa escolheu abre direto; o resto pergunta antes. */
+const links: LinkTools = {
+    media, known: () => settings.value.linkPaths || [], remember: target => settings.set({ linkPaths: [target, ...(settings.value.linkPaths || []).filter(p => p !== target)].slice(0, 2000) }),
+    confirm: async (name, path) => !TEST && (await dialog.showMessageBox(win!, { type: 'question', buttons: [L('Abrir', 'Open', 'Abrir'), L('Cancelar', 'Cancel', 'Cancelar')], defaultId: 1, cancelId: 1, message: L(`Abrir “${name}”?`, `Open “${name}”?`, `¿Abrir “${name}”?`), detail: `${path}\n\n${L('Este link veio com a apresentação. Abra só se você confia em quem enviou.', 'This link came with the presentation. Open it only if you trust the sender.', 'Este enlace vino con la presentación. Ábrelo solo si confías en quien la envió.')}` })).response === 0,
+    launch: async file => { if (TEST) { await writeFile(join(app.getPath('userData'), 'aberto.txt'), file); return ''; } return shell.openPath(file); },
+};
 function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 let creating: Promise<void> | null = null;
 /** Abre a janela se não houver uma e espera a interface ficar pronta. */
@@ -134,7 +148,7 @@ const handlers: Record<Channel, (...args: any[]) => unknown> = {
     'db:get': (col: string, id: string) => store.get(col, id),
     'db:list': (request: ListRequest) => store.list(request),
     'db:write': (ops: WriteOp[]) => store.write(ops),
-    'media:save': (path: string, bytes: ArrayBuffer) => saveMedia(media, path, new Uint8Array(bytes)),
+    'media:save': (path: string, bytes: ArrayBuffer, more?: boolean) => saveMedia(media, path, new Uint8Array(bytes), more === true),
     'ai:invoke': async (request: AiRequest) => { const out = await attempt(async () => askAi(await target(), request)); return 'error' in out ? out : { text: out.value }; },
     'ai:settings': aiSettings,
     'ai:save': (patch: any) => attempt(() => saveAi(patch)),
@@ -142,7 +156,8 @@ const handlers: Record<Channel, (...args: any[]) => unknown> = {
     'ai:test': () => attempt(async () => probe(await target())),
     'connector:status': () => connector.status(),
     'connector:toggle': (on: boolean) => connector.toggle(Boolean(on)),
-    'connector:claude-desktop': (on: boolean) => attempt(() => connector.claudeDesktop(Boolean(on))),
+    'connector:claude-desktop': (on: boolean, simple?: boolean) => attempt(() => connector.claudeDesktop(Boolean(on), simple === true)),
+    'connector:claude-code': (on: boolean) => attempt(() => connector.claudeCode(Boolean(on))),
     'connector:renew': () => connector.renew(),
     'app:info': (): AppInfo => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, locale: app.getLocale(), systemDark: nativeTheme.shouldUseDarkColors, dataFolder: data, repository: `https://github.com/${REPOSITORY}`, packaged: app.isPackaged }),
     'app:settings': publicSettings,
@@ -159,6 +174,10 @@ const handlers: Record<Channel, (...args: any[]) => unknown> = {
     'file:open': (paths?: string[]) => attempt(async () => { let files = Array.isArray(paths) ? paths.map(String) : []; if (!files.length) files = (await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'GCP Design Studio', extensions: ['gcpdesign'] }] })).filePaths; const ids: string[] = []; for (const file of files) ids.push(await openDeckFile(file)); return ids; }),
     'file:export': (id: string) => attempt(async () => { const { title, bytes } = await packDeck(store, media, id, app.getVersion()), file = await saveTo(`${cleanName(title)}.gcpdesign`, [{ name: 'GCP Design Studio', extensions: ['gcpdesign'] }]); if (!file) return null; await writeFile(file, bytes); saved.add(file); return file; }),
     'file:pending': () => drain(),
+    'link:pick': (folder: boolean, path?: string) => attempt(async () => { const file = TEST ? path : (await dialog.showOpenDialog(win!, { properties: [folder ? 'openDirectory' : 'openFile'] })).filePaths[0]; if (!file) return null; const found = await describe(file); links.remember(file); return found; }),
+    'link:check': (target: string) => attempt(async () => { const path = String(target); if (!links.known().includes(path)) return null; return describe(path).catch(() => null); }),
+    'link:keep': (path: string) => attempt(() => keepCopy(String(path), links)),
+    'link:open': (target: string) => attempt(() => openTarget(String(target), links)),
     'update:status': () => update,
     'update:check': () => attempt(checkUpdates),
     'update:install': () => attempt(async () => { if (!update || installing) return; installing = true; try { await installUpdate(update, (done, total) => send('update:progress', { done, total })); } finally { installing = false; } }),

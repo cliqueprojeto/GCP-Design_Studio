@@ -2,9 +2,10 @@
 export const CHANNELS = [
     'db:get', 'db:list', 'db:write', 'media:save',
     'ai:invoke', 'ai:settings', 'ai:save', 'ai:models', 'ai:test',
-    'connector:status', 'connector:toggle', 'connector:claude-desktop', 'connector:renew',
+    'connector:status', 'connector:toggle', 'connector:claude-desktop', 'connector:claude-code', 'connector:renew',
     'app:info', 'app:settings', 'app:save', 'app:open-external', 'app:copy', 'app:reveal', 'app:data-folder', 'app:backup', 'app:restore',
     'file:open', 'file:export', 'file:pending',
+    'link:pick', 'link:keep', 'link:open', 'link:check',
     'update:status', 'update:check', 'update:install',
     'ready',
 ] as const;
@@ -29,7 +30,10 @@ export type Language = 'pt' | 'en' | 'es';
 export interface Settings { language: Language | 'auto'; theme: string; followSystem: boolean; name: string; welcomed: boolean; newsSeen: string; connector: boolean; update: { frequency: 'startup' | 'daily' | 'weekly' | 'monthly' | 'never'; lastCheck?: number } }
 export interface AppInfo { version: string; platform: string; arch: string; locale: string; systemDark: boolean; dataFolder: string; repository: string; packaged: boolean }
 export interface UpdateInfo { version: string; current: string; notes: string; published: string; size: number; assetName: string; assetUrl: string; sha256?: string; manual?: boolean }
-export interface ConnectorStatus { /** Arquivo onde o Claude Desktop procura os conectores. */ configFile: string; on: boolean; running: boolean; url: string; port: number; command: string; args: string[]; env: Record<string, string>; claudeDesktop: 'connected' | 'found' | 'missing'; claudeCode: string; error?: string }
+export interface ConnectorStatus { /** Arquivo onde o Claude Desktop procura os conectores. */ configFile: string; on: boolean; running: boolean; url: string; port: number; command: string; args: string[]; env: Record<string, string>; /** `simple`: registrado sem a extensão, por isso sem ícone na lista do Claude. */ claudeDesktop: 'connected' | 'simple' | 'found' | 'missing'; claudeCode: 'connected' | 'found' | 'missing'; error?: string }
+
+/** Arquivo ou pasta deste computador, escolhido para um link. */
+export interface LocalTarget { path: string; name: string; folder: boolean; size: number }
 
 export interface StudioBridge {
     invoke<T = any>(channel: Channel, ...args: unknown[]): Promise<T>;

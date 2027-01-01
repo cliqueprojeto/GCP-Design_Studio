@@ -16,7 +16,10 @@ interface Options { /** Nos arquivos vetoriais: só o slide de `frame`. */ singl
 const blobOf = (canvas: HTMLCanvasElement, type = 'image/png', quality?: number) => new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('IMAGEM'))), type, quality));
 const hex = (value: string | undefined, fallback = '1F2937') => (isHex(value) ? value.slice(1).toUpperCase() : fallback);
 const slideNodesOf = (data: CanvasData, frame: CanvasNode) => (data.nodes.some(n => n.kind === 'frame') ? slideItems(data.nodes, frame) : data.nodes.filter(n => n.x + n.w > frame.x && n.x < frame.x + frame.w && n.y + n.h > frame.y && n.y < frame.y + frame.h));
-const webLink = (n: CanvasNode) => (n.link?.target && (n.link.type === 'url' || n.link.type === 'email') ? (n.link.type === 'email' ? `mailto:${n.link.target}` : /^(https?:|mailto:|tel:)/i.test(n.link.target) ? n.link.target : `https://${n.link.target}`) : n.media?.type === 'youtube' ? n.media.src : '');
+import { fileUrl } from '../../../../../app/editor/links';
+/** Número do slide de destino, a partir de 1. */
+const slideLink = (n: CanvasNode, slides: CanvasNode[]) => (n.link?.type === 'slide' ? slides.findIndex(f => f.id === n.link!.target) + 1 : 0);
+const webLink = (n: CanvasNode) => (n.link?.type === 'file' ? fileUrl(n.link) : n.link?.target && (n.link.type === 'url' || n.link.type === 'email') ? (n.link.type === 'email' ? `mailto:${n.link.target}` : /^(https?:|mailto:|tel:)/i.test(n.link.target) ? n.link.target : `https://${n.link.target}`) : n.media?.type === 'youtube' ? n.media.src : '');
 /** Medida de papel sai com 300 pontos por polegada; rede social, no tamanho exato; tela, em Full HD ou mais. */
 const pngWidth = (f: Rect) => { const group = formatOf(f)?.group, side = Math.max(f.w, f.h); return Math.round(f.w * (group === 'redes' ? 1 : !group || group === 'telas' ? Math.max(1, 1920 / f.w) : Math.min(300 / 96, 7000 / side))); };
 const pdfWidth = (f: Rect) => Math.round(Math.min(Math.max(2200, f.w * 1.6), 6000, (7500 * f.w) / f.h));
@@ -63,7 +66,9 @@ export const buildDeckPptx = async (title: string, data: CanvasData, pages?: Map
             return { text: n.upper ? run.t.toLocaleUpperCase('pt-BR') : run.t, options: { fontFace: run.f || n.font || 'Nunito', fontSize: Math.max(1, pt(size)), bold: run.b ?? n.bold ?? false, italic: run.i ?? n.italic ?? false, ...((run.u ?? n.underline) ? { underline: { style: 'sng' } } : {}), ...((run.s ?? n.strike) ? { strike: 'sngStrike' } : {}), color: hex(run.c || inkOf(n)), ...(n.letter ? { charSpacing: pt(n.letter * size) } : {}), align: para.align || n.align || (n.kind === 'shape' ? 'center' : 'left'), ...(list && filled ? { bullet: list === 'number' ? { type: 'number' } : list === 'check' ? { characterCode: '2713' } : true, indentLevel: para.level || 0 } : {}), ...(para.before ? { paraSpaceBefore: pt(para.before) } : {}), ...(last && p < all.length - 1 ? { breakLine: true } : {}) } };
         }));
         const words = (n: CanvasNode) => ({ margin: 0, wrap: true, lineSpacingMultiple: Math.round(((n.lh || 1.3) / 1.2) * 100) / 100 });
-        const base = (n: CanvasNode) => { const url = webLink(n); return { ...at(n), rotate: (((n.rot || 0) % 360) + 360) % 360, ...(url ? { hyperlink: { url } } : {}) }; };
+        // A biblioteca só registra links de imagens e de trechos de texto. Sem o registro, a forma sairia com um link quebrado.
+        const tied = (n: CanvasNode) => { const to = slideLink(n, slides), url = webLink(n); if (!to && !url) return {}; const s = slide as any, _rId = s._rels.length + s._relsChart.length + s._relsMedia.length + 1; s._rels.push({ type: 'hyperlink', data: to ? 'slide' : 'dummy', rId: _rId, Target: to ? String(to) : url.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') }); return { hyperlink: { ...(to ? { slide: to } : { url }), _rId } }; };
+        const base = (n: CanvasNode) => ({ ...at(n), rotate: (((n.rot || 0) % 360) + 360) % 360, ...tied(n) });
         const soft = (n: CanvasNode) => (n.opacity !== undefined ? Math.round((1 - n.opacity) * 100) : 0);
         const shade = (n: CanvasNode) => (n.shadow ? { shadow: { type: 'outer' as const, blur: Math.min(40, pt(n.shadow)), offset: Math.min(20, pt(n.shadow * 0.45)), angle: 90, color: '000000', opacity: 0.28 } } : {});
         for (const e of data.edges) {
@@ -112,7 +117,7 @@ export const buildDeckPptx = async (title: string, data: CanvasData, pages?: Map
             const p = n.points;
             if (n.kind === 'draw' && p?.length === 4 && !n.rot) { const box = { x: n.x + Math.min(p[0], p[2]), y: n.y + Math.min(p[1], p[3]), w: Math.abs(p[2] - p[0]), h: Math.abs(p[3] - p[1]) }; slide.addShape(deck.ShapeType.line, { ...at(box), w: box.w * k, h: box.h * k, flipH: p[2] < p[0], flipV: p[3] < p[1], line: { color: hex(n.color), width: pt(n.stroke || 3), transparency: soft(n), ...(n.tip ? { endArrowType: 'triangle' } : {}), ...(n.tip === 'both' ? { beginArrowType: 'triangle' } : {}) } } as any); continue; }
             const pad = 8 + (n.shadow || 0) * 2 + (n.img?.shadow ? 40 : 0) + (n.stroke || 0) + (n.effect ? n.fontSize || 22 : 0), a = ((n.rot || 0) * Math.PI) / 180, w = Math.abs(n.w * Math.cos(a)) + Math.abs(n.h * Math.sin(a)) + pad * 2, h = Math.abs(n.w * Math.sin(a)) + Math.abs(n.h * Math.cos(a)) + pad * 2, box = { x: n.x + n.w / 2 - w / 2, y: n.y + n.h / 2 - h / 2, w, h }, url = webLink(n);
-            slide.addImage({ data: await picture([n], box), ...at(box), altText: n.text || n.media?.name || n.pageTitle || '', ...(url ? { hyperlink: { url } } : {}) } as any);
+            slide.addImage({ data: await picture([n], box), ...at(box), altText: n.text || n.media?.name || n.pageTitle || '', ...(slideLink(n, slides) ? { hyperlink: { slide: slideLink(n, slides) } } : url ? { hyperlink: { url } } : {}) } as any);
         }
         if (frame.notes) slide.addNotes(frame.notes);
     }
@@ -158,7 +163,7 @@ export const exportDeck = async (kind: Kind, title: string, data: CanvasData, op
         const p = await pack(frame); missing += p.missing;
         if (kind === 'pdf-vector') { const [{ pdfDrawing }, { svg2pdf }] = await Promise.all([import('./vector'), import('svg2pdf.js')]), art = await pdfDrawing(markupOf(data, frame, p)); try { await svg2pdf(art.root, pdf, { x: 0, y: 0, width: frame.w, height: frame.h }); } finally { art.done(); } }
         else pdf.addImage(await drawSlide(data, frame, p, pdfWidth(frame)), 'JPEG', 0, 0, frame.w, frame.h, undefined, 'FAST');
-        slideNodesOf(data, frame).forEach(n => { const url = webLink(n); if (url) pdf.link(n.x - frame.x, n.y - frame.y, n.w, n.h, { url }); });
+        slideNodesOf(data, frame).forEach(n => { const url = webLink(n); const to = slideLink(n, slides); if (to || url) pdf.link(n.x - frame.x, n.y - frame.y, n.w, n.h, to ? { pageNumber: to } : { url }); });
     }
     await downloadOrShareFile(pdf.output('blob'), `${name}${kind === 'pdf-vector' ? ' (vetorial)' : ''}.pdf`); return { missing };
 };

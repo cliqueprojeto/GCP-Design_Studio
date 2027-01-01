@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { sep, join } from 'node:path';
 import { after, test } from 'node:test';
 import { readBackup, writeBackup } from '../src/main/backup';
 import { mergeData, Store, updateData } from '../src/main/db';
@@ -40,7 +40,7 @@ test('cópia diária guarda só as sete últimas', () => {
 });
 test('mídia não sai da pasta', async () => {
     const media = join(root, 'midias');
-    for (const bad of ['../fora.png', '%2e%2e/fora.png', '/etc/passwd', 'a/../../b']) { const path = inside(media, bad); assert.ok(path === null || path.startsWith(media + '/'), bad); }
+    for (const bad of ['../fora.png', '%2e%2e/fora.png', '/etc/passwd', 'a/../../b']) { const path = inside(media, bad); assert.ok(path === null || path.startsWith(media + sep), bad); }
     const url = await saveMedia(media, 'fotos/uma foto.png', new Uint8Array([1, 2, 3])); assert.deepEqual([...await readFile(mediaFile(media, url)!)], [1, 2, 3]);
     assert.equal(mediaFile(media, 'https://exemplo.com/a.png'), null);
 });

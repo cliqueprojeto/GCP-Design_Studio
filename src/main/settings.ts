@@ -3,7 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AiProvider, Settings } from '../shared/bridge';
 
-export interface Stored extends Settings { ai: { provider: AiProvider; models: Partial<Record<AiProvider, string>>; baseUrls: Partial<Record<AiProvider, string>>; keys: Partial<Record<AiProvider, string>> }; connectorToken?: string; connectorPort?: number; bounds?: { x?: number; y?: number; width: number; height: number; maximized?: boolean } }
+export interface Stored extends Settings { ai: { provider: AiProvider; models: Partial<Record<AiProvider, string>>; baseUrls: Partial<Record<AiProvider, string>>; keys: Partial<Record<AiProvider, string>> }; connectorToken?: string; connectorPort?: number; /** Arquivos e pastas que a pessoa escolheu ou autorizou nos links. */ linkPaths?: string[]; bounds?: { x?: number; y?: number; width: number; height: number; maximized?: boolean } }
 export const DEFAULTS: Stored = { language: 'auto', theme: '', followSystem: true, name: '', welcomed: false, newsSeen: '', connector: false, update: { frequency: 'daily' }, ai: { provider: 'gemini', models: {}, baseUrls: {}, keys: {} } };
 
 export class SettingsFile {

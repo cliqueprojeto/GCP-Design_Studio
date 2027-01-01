@@ -12,7 +12,7 @@ import { show, toPx, useMeasure } from './Measure';
 import type { TextTools } from './Stage';
 import type { CanvasData, CanvasEdge, CanvasNode, DeckStyle, TextEffect } from './types';
 import { giveBack } from './look';
-import { CustomColors, LinkPicker, PopButton, Popover, Select, useCanvasHost } from './ui';
+import { CustomColors, PopButton, Popover, Select, useCanvasHost } from './ui';
 
 export const Tb: React.FC<{ icon?: LucideIcon; label: string; text?: string; on?: boolean; danger?: boolean; disabled?: boolean; onClick: () => void }> = ({ icon: Icon, label, text, on, danger, disabled, onClick }) => (
     <button type="button" disabled={disabled} title={label} aria-label={label} aria-pressed={on} onMouseDown={e => e.preventDefault()} onClick={onClick} className={`tb${text ? ' wide' : ''}${on ? ' on' : ''}${danger ? ' danger' : ''}`}>{Icon && <Icon size={17} />}{text && <span>{text}</span>}</button>
@@ -60,7 +60,7 @@ const SHADOWS: Record<string, React.CSSProperties> = { shadow: { textShadow: '2p
 export interface Actions {
     patch: (change: Partial<CanvasNode> | ((n: CanvasNode) => Partial<CanvasNode>)) => void; patchEdge: (change: Partial<CanvasEdge>) => void; replaceNodes: (map: (n: CanvasNode) => CanvasNode) => void;
     align: (to: AlignTo) => void; distribute: (axis: 'x' | 'y', gap?: number) => void; tidy: () => void; sameSize: (key: 'w' | 'h') => void; order: (where: 'front' | 'back' | 'up' | 'down') => void; group: () => void; ungroup: () => void; duplicate: () => void; remove: () => void; lock: () => void;
-    replaceImage: () => void; editImage: (cut?: boolean) => void; editChart: () => void; editTable: () => void; animate: () => void; copyLook: () => void; painting: boolean; label: () => void; installFont: () => void; background: () => void; paint: (color: string) => void; paintAlpha: (alpha: number | undefined) => void; hold: (seconds: number) => void;
+    replaceImage: () => void; editImage: (cut?: boolean) => void; editChart: () => void; editTable: () => void; link: () => void; animate: () => void; copyLook: () => void; painting: boolean; label: () => void; installFont: () => void; background: () => void; paint: (color: string) => void; paintAlpha: (alpha: number | undefined) => void; hold: (seconds: number) => void;
 }
 export const ContextBar: React.FC<{ data: CanvasData; nodes: CanvasNode[]; edge?: CanvasEdge; frame?: CanvasNode; text: TextTools | null; brand?: { colors: string[]; fonts: string[] }; used: string[]; actions: Actions; /** Opções da tabela escolhida. */ table?: React.ReactNode; onCells?: boolean }> = ({ data, nodes, edge, frame, text, brand, used, actions, table, onCells }) => {
     const style = styleOf(data), [, tick] = useState(0);
@@ -118,7 +118,7 @@ export const ContextBar: React.FC<{ data: CanvasData; nodes: CanvasNode[]; edge?
         <PopButton label="Transparência e sombra" content={() => <div className="pad" style={{ width: 230 }}><Range label="Opacidade" value={Math.round((first.opacity ?? 1) * 100)} min={5} max={100} step={5} suffix="%" onChange={v => actions.patch({ opacity: v >= 100 ? undefined : v / 100 })} /><Range label="Sombra" value={first.shadow ?? 0} min={0} max={60} onChange={shadow => actions.patch({ shadow })} /></div>}><Highlighter size={17} /></PopButton>
         <Tb icon={Clapperboard} label="Animação e slides em que aparece" text="Animar" on={Boolean(first.anim && first.anim !== 'none')} onClick={actions.animate} />
         <PopButton label="Posição" className="tb wide" content={() => <PositionPanel nodes={nodes} actions={actions} />}><Layers size={17} /><span>Posição</span></PopButton>
-        <PopButton label="Link" className={`tb${first.link && first.link.type !== 'none' ? ' on' : ''}`} width={300} content={() => <div className="pad"><LinkPicker value={first.link || { type: 'none', target: '' }} onChange={link => actions.patch({ link: link.type === 'none' ? undefined : link })} /></div>}><Link2 size={17} /></PopButton>
+        <Tb icon={Link2} label="Link (Ctrl+K)" text="Link" on={Boolean(first.link && first.link.type !== 'none')} onClick={actions.link} />
         <Tb icon={PaintRoller} label="Copiar o estilo e aplicar em outro elemento" on={actions.painting} onClick={actions.copyLook} />
     </div>;
 };
@@ -163,7 +163,7 @@ export const QuickBar: React.FC<{ nodes: CanvasNode[]; onAi: () => void; actions
         {nodes.length === 1 && first.kind === 'image' && <><Tb icon={Eraser} label="Remover fundo" onClick={() => actions.editImage(true)} /><Tb icon={ImageDown} label="Trocar a imagem" onClick={actions.replaceImage} /></>}
         {nodes.length === 1 && first.kind === 'chart' && <Tb icon={Table2} label="Editar dados" onClick={actions.editChart} />}{table}
         {nodes.length > 1 && <><PopButton label="Alinhar" content={() => <div className="pad lz-row"><AlignRow actions={actions} /></div>}><AlignStartVertical size={17} /></PopButton><Tb icon={LayoutGrid} label="Arrumar com espaços iguais" onClick={actions.tidy} /><PopButton label="Espaçar" content={() => <SpacePanel nodes={nodes} actions={actions} />}><AlignHorizontalSpaceAround size={17} /></PopButton></>}
-        {first && <Tb icon={locked ? Lock : LockOpen} label={locked ? 'Desbloquear' : 'Bloquear'} on={locked} onClick={actions.lock} />}
+        {first && first.kind !== 'frame' && <Tb icon={Link2} label="Link (Ctrl+K)" on={Boolean(first.link && first.link.type !== 'none')} disabled={locked} onClick={actions.link} />}{first && <Tb icon={locked ? Lock : LockOpen} label={locked ? 'Desbloquear' : 'Bloquear'} on={locked} onClick={actions.lock} />}
         {first && <Tb icon={Plus} label="Duplicar" onClick={actions.duplicate} />}<Tb icon={Trash2} label="Excluir" onClick={actions.remove} />
         <button type="button" className="tb" aria-label="Mais opções" title="Mais opções" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMore({ x: r.left, y: r.bottom + 6 }); }}><MoreHorizontal size={17} /></button></>;
 };

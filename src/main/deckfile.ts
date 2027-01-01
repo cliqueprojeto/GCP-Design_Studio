@@ -31,8 +31,8 @@ export async function unpackDeck(store: Store, media: string, bytes: Uint8Array)
     if (info.formato !== FORMAT || !body) throw new Error('Este arquivo não é uma apresentação do GCP Design Studio.');
     if (info.versao > VERSION) throw new Error('Este arquivo foi feito em uma versão mais nova. Atualize o GCP Design Studio para abrir.');
     const id = Array.from(crypto.getRandomValues(new Uint8Array(20)), n => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[n % 62]).join(''), places = new Map<string, string>(); let total = 0;
-    for (const entry of zip.file(/^midias\/\d+\.\w{1,5}$/)) { const data = await entry.async('uint8array'); total += data.length; if (total > MAX) throw new Error('O arquivo é grande demais.'); places.set(entry.name, await saveMedia(media, `importados/${id}/${entry.name.slice(7)}`, data)); }
-    const place = (json: string) => json.replace(/gcpdesign:(midias\/\d+\.\w{1,5})/g, (all, name) => places.get(name) || all);
+    for (const entry of zip.file(/^midias\/\d+\.\w{1,10}$/)) { const data = await entry.async('uint8array'); total += data.length; if (total > MAX) throw new Error('O arquivo é grande demais.'); places.set(entry.name, await saveMedia(media, `importados/${id}/${entry.name.slice(7)}`, data)); }
+    const place = (json: string) => json.replace(/gcpdesign:(midias\/\d+\.\w{1,10})/g, (all, name) => places.get(name) || all);
     const data = JSON.parse(place(body)), now = new Date().toISOString(), clean = Object.fromEntries(Object.entries(data).filter(([key]) => FIELDS.includes(key)));
     store.write([{ type: 'set', col: 'workspace_docs', id, data: { ...clean, institutionId: 'local', type: 'diagram', isDeck: true, folder: '', projectId: '', projectName: '', eventId: '', eventName: '', createdAt: now, updatedAt: now, createdBy: 'local', lastModifiedBy: 'local' } }]);
     const fonts = JSON.parse(place(await text('fontes.json') || '[]')) as { family: string; url: string }[];

@@ -1,6 +1,6 @@
 /** Imagens, vídeos, áudios e fontes: ficam na pasta de mídias e são servidos em gcpds://app/media/… */
 import { createReadStream } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 
@@ -16,10 +16,11 @@ export function inside(root: string, path: string): string | null {
 }
 export const mediaFile = (folder: string, url: string) => (url.startsWith(MEDIA_URL) ? inside(folder, url.slice(MEDIA_URL.length).split(/[?#]/)[0]) : null);
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
-export async function saveMedia(folder: string, path: string, bytes: Uint8Array): Promise<string> {
+/** Vídeos longos chegam em partes: a primeira cria o arquivo, as outras continuam (`more`). */
+export async function saveMedia(folder: string, path: string, bytes: Uint8Array, more = false): Promise<string> {
     const short = path.replace(/^workspace_docs_media\/[^/]+\//, '').replace(/[^\w./-]+/g, '_'), file = inside(folder, short);
     if (!file || !short || short.endsWith('/')) throw new Error('Nome de arquivo inválido.');
-    await mkdir(dirname(file), { recursive: true }); await writeFile(file, bytes);
+    await mkdir(dirname(file), { recursive: true }); await (more ? appendFile : writeFile)(file, bytes);
     return MEDIA_URL + encodePath(short);
 }
 /** Responde inteiro ou em partes (vídeos pedem trechos para avançar). */

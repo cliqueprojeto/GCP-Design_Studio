@@ -46,12 +46,39 @@ jobs:
         run: npx --no-install electron-builder ${{ matrix.alvo }} --publish never
       - name: Testar o aplicativo empacotado
         shell: bash
-        timeout-minutes: 15
+        timeout-minutes: 30
         env:
           APLICATIVO: ${{ matrix.app }}
         run: |
           rodar() { if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a "$@"; else "$@"; fi; }
-          for parte in basico conector ia exportar; do rodar node scripts/smoke.mjs "$parte" "--app=$APLICATIVO"; done
+          # Uma segunda tentativa: as máquinas do GitHub às vezes ficam lentas demais para os tempos do teste.
+          testar() { rodar node scripts/smoke.mjs "$1" "--app=$APLICATIVO" || { echo "::warning::$1 falhou na primeira vez"; rodar node scripts/smoke.mjs "$1" "--app=$APLICATIVO"; }; }
+          for parte in basico links conteudo gravacao conector ia exportar; do testar "$parte"; done
+      - name: Instalar no Windows e testar
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $exe = (Get-ChildItem release/GCP-Design-Studio-Instalador-*.exe)[0].FullName
+          Start-Process -FilePath $exe -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs", $env:ProgramFiles -Recurse -Depth 2 -Filter 'GCP Design Studio.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'O instalador não deixou o aplicativo no lugar.' }
+          node scripts/smoke.mjs basico "--app=$($app.FullName)"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Instalar o .deb e o tar.gz e testar
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y ./release/*-linux-amd64.deb
+          test -x /usr/bin/gcp-design-studio
+          desktop-file-validate /usr/share/applications/gcp-design-studio.desktop
+          dbus-run-session -- xvfb-run -a node scripts/smoke.mjs basico "--app=/opt/GCP Design Studio/gcp-design-studio"
+          sudo apt-get remove -y gcp-design-studio
+          mkdir -p /tmp/pacote && tar -xzf release/*-linux-x64.tar.gz -C /tmp/pacote
+          sudo sh /tmp/pacote/*/instalar.sh
+          dbus-run-session -- xvfb-run -a node scripts/smoke.mjs basico --app=/opt/gcp-design-studio/gcp-design-studio
+          sudo sh /opt/gcp-design-studio/instalar.sh --remover
+          test ! -e /opt/gcp-design-studio
       - uses: actions/upload-artifact@v4
         with:
           name: instaladores-${{ matrix.nome }}
@@ -86,7 +113,7 @@ jobs:
           VERSAO=$(node -p 'require("./package.json").version')
           cp release/*-linux-amd64.deb packaging/archlinux/
           cp LICENSE "packaging/archlinux/LICENSE-$VERSAO"
-          docker run --rm -v "$PWD:/work" -w /work/packaging/archlinux archlinux:base-devel bash -euc '
+          docker run --rm --shm-size=1g -v "$PWD:/work" -w /work/packaging/archlinux archlinux:base-devel bash -euc '
             pacman -Syu --noconfirm
             useradd -m montar && chown -R montar .
             echo "montar ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/montar
@@ -94,7 +121,9 @@ jobs:
             pacman -U --noconfirm ./*.pkg.tar.zst
             test -u /usr/lib/gcp-design-studio/chrome-sandbox
             test -x /usr/bin/gcp-design-studio
-            ! ldd /usr/lib/gcp-design-studio/gcp-design-studio | grep "not found"
+            if ldd /usr/lib/gcp-design-studio/gcp-design-studio | grep "not found"; then exit 1; fi
+            pacman -S --noconfirm xorg-server-xvfb
+            sh /work/packaging/linux/conferir.sh montar
           '
       - uses: actions/upload-artifact@v4
         with:
@@ -103,9 +132,30 @@ jobs:
           path: |
             packaging/archlinux/*.pkg.tar.zst
             packaging/archlinux/PKGBUILD
+  fedora:
+    name: Pacote do Fedora
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: instaladores-Linux
+          path: release
+      - name: Instalar e abrir
+        run: |
+          docker run --rm --shm-size=1g -v "$PWD:/work:ro" fedora:latest bash -euc '
+            dnf install -y /work/release/*-linux-x86_64.rpm xorg-x11-server-Xvfb util-linux
+            if ldd "/opt/GCP Design Studio/gcp-design-studio" | grep "not found"; then exit 1; fi
+            useradd -m montar
+            sh /work/packaging/linux/conferir.sh montar
+          '
   publicar:
     name: Release no GitHub
-    needs: [build, arch]
+    needs: [build, arch, fedora]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

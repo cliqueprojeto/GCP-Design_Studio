@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,8 @@ import { Store } from '../src/main/db';
 import type { Desk } from '../src/main/mcp/core';
 import '../src/main/mcp/contents';
 import '../src/main/mcp/decks';
-import { startServer } from '../src/main/mcp/server';
+import { buildSync } from 'esbuild';
+import { catalog, startServer } from '../src/main/mcp/server';
 import { linuxPackaging, newer, pickFile } from '../src/main/update-target';
 // @ts-ignore: script em JavaScript
 import { expected, manifest } from '../scripts/manifesto.mjs';
@@ -29,6 +30,23 @@ test('argumento desconhecido e apresentação inexistente viram erro claro', asy
     const { tools } = await rpc('tools/list'), read = tools.find((t: any) => /apresentacao_consultar/.test(t.name)); assert.ok(read, tools.map((t: any) => t.name).join(' '));
     const key = read.inputSchema.required[0]; assert.equal((await call(read.name, { [key]: 'nao-existe' })).data.erro, 'nao_encontrada'); assert.equal((await call(read.name, { [key]: 'x', inventado: 1 })).error, true);
 });
+const TOKEN = 'segredo';
+/** A ponte de verdade, compilada, conversando pela entrada e saída padrão. */
+const talk = (lines: object[], address: object, catalogo = true) => new Promise<any[]>((resolve, reject) => {
+    const folder = mkdtempSync(join(tmpdir(), 'gcpds-ponte-')), script = join(folder, 'ponte.cjs'); buildSync({ entryPoints: ['src/main/mcp/stdio.ts'], outfile: script, bundle: true, platform: 'node', format: 'cjs', logLevel: 'error' });
+    writeFileSync(join(folder, 'endereco.json'), JSON.stringify(address)); if (catalogo) writeFileSync(join(folder, 'ferramentas.json'), JSON.stringify(catalog('1.0.0')));
+    const p = spawn(process.execPath, [script], { stdio: ['pipe', 'pipe', 'ignore'] }); let out = ''; p.stdout.on('data', d => { out += d; }); p.on('error', reject); p.on('close', () => { rmSync(folder, { recursive: true, force: true }); resolve(out.trim().split('\n').filter(Boolean).map(l => JSON.parse(l))); }); p.stdin.end(lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+});
+const START = [{ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Claude' } } }, { jsonrpc: '2.0', method: 'notifications/initialized' }, { jsonrpc: '2.0', id: 1, method: 'tools/list' }], LIST = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'apresentacoes_listar', arguments: {} } }, byId = (list: any[], id: number) => list.find(m => m.id === id);
+test('ponte: conecta na hora com o aplicativo fechado e só o abre para usar uma ferramenta', async () => {
+    const out = await talk(START, { port: 1, token: TOKEN, app: '/nao/existe' }); assert.equal(out.length, 2); assert.equal(byId(out, 0).result.serverInfo.title, 'GCP Design Studio'); assert.ok(byId(out, 1).result.tools.length >= 10);
+});
+test('ponte: conversa com o aplicativo aberto', async () => { const out = await talk([...START, LIST], { port, token: TOKEN, app: '/nao/existe' }); assert.ok(!byId(out, 2).result.isError, JSON.stringify(out)); });
+test('ponte: porta ocupada por outro programa nunca deixa um pedido sem resposta', async () => {
+    // O caso que travou o Claude por dois minutos: quem atendia na porta recusava a senha, com uma resposta sem identificador.
+    const out = await talk([...START, LIST], { port, token: 'senha-de-outro', app: '/nao/existe' }); assert.deepEqual(out.map(m => m.id).sort(), [0, 1, 2]); assert.equal(byId(out, 2).result.isError, true); assert.match(byId(out, 2).result.content[0].text, /não abriu/);
+});
+test('ponte: conector desligado explica o que fazer', async () => { const out = await talk([LIST], { off: true, app: '/nao/existe' }); assert.match(byId(out, 2).result.content[0].text, /desligado/); });
 test('atualização: escolhe o arquivo certo para cada sistema', () => {
     const v = '1.2.0', files = [`GCP-Design-Studio-${v}-macOS-x64.dmg`, `GCP-Design-Studio-${v}-macOS-x64.zip`, `GCP-Design-Studio-${v}-macOS-arm64.zip`, `GCP-Design-Studio-Instalador-${v}-x64.exe`, `GCP-Design-Studio-Portatil-${v}-x64.exe`, `GCP-Design-Studio-${v}-linux-amd64.deb`, `GCP-Design-Studio-${v}-linux-x86_64.rpm`, `GCP-Design-Studio-${v}-linux-x86_64.AppImage`, `GCP-Design-Studio-${v}-linux-x64.tar.gz`, `gcp-design-studio-bin-${v}-1-x86_64.pkg.tar.zst`].map(name => ({ name }));
     assert.equal(pickFile(files, 'darwin', 'x64')!.name, files[1].name); assert.equal(pickFile(files, 'darwin', 'arm64')!.name, files[2].name); assert.equal(pickFile(files, 'win32', 'x64')!.name, files[3].name);

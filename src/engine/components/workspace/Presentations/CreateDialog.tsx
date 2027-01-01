@@ -18,7 +18,7 @@ import type { CanvasData, CanvasNode, DeckStyle } from './canvas/types';
 import { parseDeck } from './deckModel';
 import type { DeckDoc } from './deckStore';
 
-const AddContentDialog = React.lazy(() => import('./AddContentDialog').then(module => ({ default: module.AddContentDialog })));
+const ContentDialog = React.lazy(() => import('../../../../app/editor/ContentDialog').then(module => ({ default: module.ContentDialog })));
 const CTX = {};
 const BLANK = '';
 const blankPage = (style: DeckStyle, size: PageSize) => matchPages(specsToNodes([{ layout: 'cover', title: 'Título da apresentação', subtitle: 'Subtítulo, data ou nome da equipe' }], style), size);
@@ -72,7 +72,7 @@ export const CreateDialog: React.FC<{ library: Library | null; currentUser: Team
     };
     const pick = (id: string) => { setTemplate(id); setOwnSize(null); };
 
-    if (content) return <Suspense fallback={null}><AddContentDialog title="Criar a partir de conteúdo" submitLabel="Criar apresentação" institutionId={currentUser.institutionId!} currentUser={currentUser} team={team} projects={projects} canSeeDoc={canSeeDoc} theme={themeOfStyle(style)} existing={[]} onClose={() => setContent(false)}
+    if (content) return <Suspense fallback={null}><ContentDialog title="Criar a partir de conteúdo" submitLabel="Criar apresentação" institutionId={currentUser.institutionId!} currentUser={currentUser} projects={projects} style={style} size={size} onClose={() => setContent(false)}
         onAdd={async added => { const data = added.canvas || sceneToCanvas(added.elements, added.files, parseDeck({ order: added.order, slides: added.slides }), added.background || style.bg, style), { id, ownerId } = await create(added.title, data, added.project); onCreated(id, ownerId, added.warning); }} /></Suspense>;
     const chip = (id: TemplateGroup | '', label: string) => <button key={id || 'todos'} type="button" aria-pressed={group === id} onClick={() => setGroup(id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-sm ${group === id ? 'bg-indigo-600 font-semibold text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{label}</button>;
     const card = (id: string, name: string, detail: string, art: React.ReactNode) => <button key={id || 'branco'} type="button" aria-pressed={template === id} onClick={() => pick(id)} className={`flex flex-col rounded-xl border-2 p-2 text-left transition-shadow hover:shadow-md ${template === id ? 'border-indigo-600 bg-indigo-50' : 'border-transparent bg-white'}`}>{art}<span className="mt-2 block text-sm font-semibold leading-tight">{name}</span><span className="mt-0.5 block text-xs text-slate-500">{detail}</span></button>;
@@ -104,7 +104,7 @@ export const CreateDialog: React.FC<{ library: Library | null; currentUser: Team
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-5">
-                    <button type="button" disabled={busy || blocked} onClick={() => setContent(true)} className="mr-auto inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"><FileUp size={16} /><span className="sm:hidden">Usar conteúdo pronto</span><span className="max-sm:hidden">Usar meus conteúdos, PowerPoint ou PDF</span></button>
+                    <button type="button" disabled={busy || blocked} onClick={() => setContent(true)} className="mr-auto inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"><FileUp size={16} /><span className="sm:hidden">Usar conteúdo pronto</span><span className="max-sm:hidden">Usar Word, Excel, PDF, fotos ou texto</span></button>
                     {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : blocked && <p className="text-sm text-slate-600">Escolha o projeto ou evento.</p>}
                     <button type="button" onClick={close} disabled={busy} className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
                     <button type="submit" disabled={busy || blocked} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{busy && <Loader2 size={15} className="animate-spin" />}Criar</button>

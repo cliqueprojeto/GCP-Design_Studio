@@ -275,7 +275,7 @@ const play = (n: CanvasNode, tint: string) => { const r = Math.min(34, n.h * 0.2
 const mediaSvg = (n: CanvasNode, scope: string, ctx: DrawContext) => {
     if (n.media?.type === 'audio') return `<rect x=".5" y=".5" width="${n.w - 1}" height="${n.h - 1}" rx="16" fill="#ffffff" stroke="#d9dce8"/><circle cx="44" cy="${n.h / 2}" r="22" fill="#7c3aed"/><path d="M38 ${n.h / 2 - 10}v20l16-10z" fill="#fff"/>${label(clip(n.media.name || 'Áudio', n.w - 96, 15, 'Inter', true), 80, n.h / 2 + 5, 15, '#1f2433', 'font-weight="700"', 'Inter')}`;
     const id = n.media?.type === 'youtube' ? youtubeId(n.media.src) : null;
-    return `<rect width="${n.w}" height="${n.h}" rx="14" fill="#0b0d16"/>${id ? imageSvg(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`, { x: 0, y: 0, w: n.w, h: n.h }, { radius: 14 }, scope, ctx) : ''}${play(n, id ? '#f00' : '#7c3aed')}`;
+    return `<rect width="${n.w}" height="${n.h}" rx="14" fill="#0b0d16"/>${id ? imageSvg(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`, { x: 0, y: 0, w: n.w, h: n.h }, { radius: 14 }, scope, ctx) : ''}${n.media?.poster ? imageSvg(n.media.poster, { x: 0, y: 0, w: n.w, h: n.h }, { radius: 14 }, scope, ctx) : ''}${play(n, id ? '#f00' : '#7c3aed')}`;
 };
 const drawTips = (n: CanvasNode) => {
     const p = n.points || [], w = n.stroke || 3, s = 6 + w * 1.9, tip = (x: number, y: number, fx: number, fy: number) => { const len = Math.hypot(x - fx, y - fy) || 1, vx = (x - fx) / len, vy = (y - fy) / len; return `<path d="M${num(x)} ${num(y)}L${num(x - vx * s * 1.6 - vy * s * 0.72)} ${num(y - vy * s * 1.6 + vx * s * 0.72)}L${num(x - vx * s * 1.6 + vy * s * 0.72)} ${num(y - vy * s * 1.6 - vx * s * 0.72)}Z" fill="${color(n.color, '#1f2937')}"/>`; };
@@ -327,7 +327,7 @@ export const sceneSvg = (data: Pick<CanvasData, 'nodes' | 'edges'>, box: Rect, c
 };
 export const familiesOf = (nodes: CanvasNode[]) => [...new Set([...nodes.flatMap(n => [n.font || '', ...(n.rich || []).flatMap(para => para.runs.map(run => run.f || ''))]).filter(Boolean), 'Nunito', ...(nodes.some(n => ['page', 'media'].includes(n.kind)) ? ['Inter'] : [])])];
 export const prepareText = async (nodes: CanvasNode[]) => { await loadFonts(familiesOf(nodes)); forgetLayouts.version++; };
-export const imagesOf = (nodes: CanvasNode[]) => [...new Set(nodes.flatMap(n => [n.src, n.bgImage, n.qr?.logo, ...(n.mosaic?.items.map(item => item.src) || []), n.media?.type === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(n.media.src)}/hqdefault.jpg` : undefined]).filter((src): src is string => Boolean(src)))];
+export const imagesOf = (nodes: CanvasNode[]) => [...new Set(nodes.flatMap(n => [n.src, n.bgImage, n.qr?.logo, n.media?.poster, ...(n.mosaic?.items.map(item => item.src) || []), n.media?.type === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(n.media.src)}/hqdefault.jpg` : undefined]).filter((src): src is string => Boolean(src)))];
 
 const asDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
 const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';

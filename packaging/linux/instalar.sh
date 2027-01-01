@@ -1,5 +1,6 @@
 #!/bin/sh
 # Instala o GCP Design Studio a partir do pacote tar.gz, em qualquer distribuição.
+#   dois cliques (Executar)  instala com as janelas do sistema
 #   ./instalar.sh            instala ou atualiza (pede a senha de administrador)
 #   ./instalar.sh --remover  remove o aplicativo; as apresentações continuam na sua pasta pessoal
 set -eu
@@ -18,6 +19,18 @@ AQUI=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 avisar() { printf '%s\n' "$*"; }
 parar() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
 
+# Aberto com dois cliques, sem terminal: a senha e o resultado aparecem em janelas do sistema.
+mostrar() {
+  if command -v kdialog >/dev/null 2>&1; then kdialog --title 'GCP Design Studio' "--$1" "$2"
+  elif command -v zenity >/dev/null 2>&1; then
+    tipo=info; [ "$1" = msgbox ] || tipo=error
+    zenity "--$tipo" --no-markup --title='GCP Design Studio' --text="$2"
+  elif command -v notify-send >/dev/null 2>&1; then notify-send 'GCP Design Studio' "$2"; fi || true
+}
+if [ -z "$RAIZ" ] && [ "$(id -u)" -ne 0 ] && [ ! -t 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v pkexec >/dev/null 2>&1; then
+  if saida=$(pkexec sh "$AQUI/instalar.sh" "$@" 2>&1); then mostrar msgbox "$(printf '%s\n' "$saida" | tail -n 1)"; exit 0; fi
+  mostrar error "$(printf '%s\n' "${saida:-A instalação foi cancelada.}" | tail -n 3)"; exit 1
+fi
 if [ -z "$RAIZ" ] && [ "$(id -u)" -ne 0 ]; then
   avisar 'A instalação para todo o sistema precisa da senha de administrador.'
   if command -v sudo >/dev/null 2>&1; then exec sudo sh "$AQUI/instalar.sh" "$@"; fi

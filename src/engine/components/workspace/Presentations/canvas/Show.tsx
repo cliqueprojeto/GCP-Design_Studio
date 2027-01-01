@@ -1,7 +1,7 @@
 /** Apresentar e gravar: os slides ficam no canvas; os controles ficam por cima e nunca entram na gravação. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, CameraOff, ChevronLeft, ChevronRight, Circle, CloudUpload, Download, Eraser, Loader2, Maximize, Mic, MicOff, Minimize, MonitorSpeaker, MousePointer2, Pause, Pencil, Play, Square, Target, Trash2, Video, X } from 'lucide-react';
+import { Camera, CameraOff, ChevronLeft, ChevronRight, Circle, Download, Eraser, Loader2, Maximize, Mic, MicOff, Minimize, MonitorSpeaker, MousePointer2, Pause, Pencil, Play, Save, Square, SquarePlus, Target, Trash2, Video, X } from 'lucide-react';
 import { downloadOrShareFile } from '../../../../utils/mobileExport';
 import { safeName } from '../deckRender';
 import type { PagePreview } from './draw';
@@ -12,6 +12,8 @@ import { youtubeId } from './media';
 import { Thumb } from './Thumb';
 import { uid, type CanvasData, type CanvasNode, type Recording } from './types';
 import { externalUrl } from './ui';
+import { openFile } from '../../../../../app/editor/links';
+import { MAX_FILE } from '../../../../../app/editor/video';
 import './canvas.css';
 import './editor.css';
 
@@ -35,7 +37,7 @@ const SpeakerWindow: React.FC<{ onClose: () => void; onKey: (e: KeyboardEvent) =
     return body && createPortal(children, body);
 };
 
-export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<string, PagePreview>; startId?: string; record?: boolean; host: ShowHost; onSaved?: (recording: Recording) => void; onClose: () => void }> = ({ data, title, pages, startId, record, host, onSaved, onClose }) => {
+export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<string, PagePreview>; startId?: string; record?: boolean; host: ShowHost; onSaved?: (recording: Recording, place?: boolean) => void; onClose: () => void }> = ({ data, title, pages, startId, record, host, onSaved, onClose }) => {
     const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), asked = useRef(false);
     // Retrato do momento em que começou: edições de colegas não interrompem quem apresenta.
     const film = useMemo(() => { const a = Film.aspect(data), wide = Math.min(record ? 1920 : 2560, Math.max(1280, Math.round(Math.max(window.innerWidth, window.innerHeight * a) * (window.devicePixelRatio || 1)))), W = Math.round(wide / 2) * 2; return new Film(data, pages, W, Math.round(W / a / 2) * 2); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -130,7 +132,7 @@ export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<strin
     useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
     const pause = () => { const media = recorder.current?.media; if (!media) return; if (media.state === 'recording') { media.pause(); setRec('paused'); } else { media.resume(); setRec('on'); } };
     const extension = result?.blob.type.includes('mp4') ? 'mp4' : 'webm', name = `${safeName(title)} - gravação.${extension}`;
-    const store = async () => { if (!result || !host.upload) return; setSending(true); try { const url = await host.upload(new File([result.blob], name, { type: result.blob.type })); if (url) { onSaved?.({ id: uid('r'), url, name, seconds: result.seconds, createdAt: new Date().toISOString(), by: host.userId || '' }); toast('success', 'Gravação guardada', 'Ela fica em Exportar, junto com a apresentação.'); setResult(null); } } finally { setSending(false); } };
+    const store = async (place?: boolean) => { if (!result || !host.upload) return; setSending(true); try { const url = await host.upload(new File([result.blob], name, { type: result.blob.type })); if (url) { onSaved?.({ id: uid('r'), url, name, seconds: result.seconds, createdAt: new Date().toISOString(), by: host.userId || '' }, place); if (!place) toast('success', 'Gravação guardada', 'Ela fica em Exportar, junto com a apresentação.'); setResult(null); } } finally { setSending(false); } };
     const leave = () => { if (rec === 'on' || rec === 'paused') { recorder.current?.stop(); return; } if (result && !window.confirm('A gravação ainda não foi baixada nem guardada. Sair e descartar?')) return; onClose(); };
     const leaveRef = useRef(leave); leaveRef.current = leave;
     // Abrir a outra janela tira o navegador da tela cheia: a apresentação continua, e volta à tela cheia pelo botão.
@@ -178,7 +180,7 @@ export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<strin
             return;
         }
         if (node.kind === 'page' && node.pageId) { host.openPage(node.pageId); return; }
-        if (node.link?.type === 'page') { const to = film.slides.findIndex(s => s.frame.id === node.link!.target); if (to >= 0) go(to); else host.openPage(node.link.target); } else { const url = externalUrl(node.link); if (url) window.open(url, '_blank', 'noopener,noreferrer'); }
+        if (node.link?.type === 'file') void openFile(node.link.target, toast); else if (node.link?.type === 'slide') { const to = film.slides.findIndex(s => s.frame.id === node.link!.target); if (to >= 0) go(to); else toast('info', 'O slide deste link está oculto ou foi excluído'); } else if (node.link?.type === 'page') { const to = film.slides.findIndex(s => s.frame.id === node.link!.target); if (to >= 0) go(to); else host.openPage(node.link.target); } else { const url = externalUrl(node.link); if (url) window.open(url, '_blank', 'noopener,noreferrer'); }
     };
 
     const timer = data.present?.timer, limit = (timer?.minutes || 0) * 60, left = limit - elapsed, time = timer?.mode === 'down' && limit ? `${left < 0 ? '−' : ''}${clock(Math.abs(left))}` : clock(elapsed), slide = film.slides[index], after = film.slides[index + 1], place = embed && slide ? film.place(index, embed) : null, showBar = !idle || panel || rec === 'count' || Boolean(problemText);
@@ -198,7 +200,7 @@ export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<strin
                 <button type="button" className="btn primary" disabled={!ready} onClick={() => { mixer(); setCountdown(3); setRec('count'); }}><Circle size={15} fill="currentColor" />Começar a gravar</button><p className="lz-sub">Só o slide{camOn ? ' e a sua câmera entram' : ' entra'} no vídeo. Estes controles não aparecem.</p>
             </> : <div className="row"><span className={`lz-recdot${rec === 'on' ? ' on' : ''}`} /><b className="grow" style={{ whiteSpace: "nowrap" }}>{rec === 'paused' ? 'Pausado' : 'Gravando'} {clock(seconds)}</b>{micOn && <div className="lz-meter" style={{ width: 60 }}><i style={{ width: `${level * 100}%` }} /></div>}<button type="button" className="tb" aria-label={rec === 'paused' ? 'Continuar' : 'Pausar'} title={rec === 'paused' ? 'Continuar' : 'Pausar'} disabled={rec === 'count'} onClick={pause}>{rec === 'paused' ? <Play size={16} /> : <Pause size={16} />}</button><button type="button" className="btn primary sm" disabled={rec === 'count'} onClick={() => recorder.current?.stop()}><Square size={13} fill="currentColor" />Terminar</button></div>}
         </aside>}
-        {result && <div className="lz-result"><div className="lz-resultbox"><b>Gravação pronta · {clock(result.seconds)}</b><video src={result.url} controls playsInline /><div className="row"><button type="button" className="btn ghost sm danger" disabled={sending} onClick={() => setResult(null)}><Trash2 size={15} />Descartar</button><span className="grow" /><button type="button" className="btn ghost sm" onClick={() => void downloadOrShareFile(result.blob, name)}><Download size={15} />Baixar</button>{host.upload && onSaved && <button type="button" className="btn primary sm" disabled={sending || result.blob.size > 100 * 1024 * 1024} title={result.blob.size > 100 * 1024 * 1024 ? 'Acima de 100 MB: baixe o arquivo' : undefined} onClick={() => void store()}>{sending ? <Loader2 size={15} className="animate-spin" /> : <CloudUpload size={15} />}Guardar na apresentação</button>}</div></div></div>}
+        {result && <div className="lz-result"><div className="lz-resultbox"><b>Gravação pronta · {clock(result.seconds)}</b><video src={result.url} controls playsInline /><div className="row"><button type="button" className="btn ghost sm danger" disabled={sending} onClick={() => setResult(null)}><Trash2 size={15} />Descartar</button><span className="grow" /><button type="button" className="btn ghost sm" onClick={() => void downloadOrShareFile(result.blob, name)}><Download size={15} />Baixar</button>{host.upload && onSaved && <><button type="button" className="btn ghost sm" disabled={sending || result.blob.size > MAX_FILE} title="Fica em Exportar, sem entrar nos slides" onClick={() => void store()}><Save size={15} />Só guardar</button><button type="button" className="btn primary sm" disabled={sending || result.blob.size > MAX_FILE} title={result.blob.size > MAX_FILE ? 'Acima de 1 GB: baixe o arquivo' : undefined} onClick={() => void store(true)}>{sending ? <Loader2 size={15} className="animate-spin" /> : <SquarePlus size={15} />}Colocar em um novo slide</button></>}</div></div></div>}
         <div className={`lz-showbar${showBar ? '' : ' off'}`} role="toolbar" aria-label="Controles da apresentação">
             <button type="button" className="tb" disabled={index === 0} aria-label="Anterior" title="Anterior" onClick={() => move(-1)}><ChevronLeft size={19} /></button><span className="lz-count">{index + 1} / {count}</span><button type="button" className="tb" disabled={index >= count - 1} aria-label="Próximo" title="Próximo" onClick={() => move(1)}><ChevronRight size={19} /></button><i />
             {timer?.mode !== 'off' && <span className={`lz-time${timer?.mode === 'down' && limit && left < 60 ? ' late' : ''}`}>{time}</span>}
