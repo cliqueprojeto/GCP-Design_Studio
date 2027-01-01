@@ -46,7 +46,8 @@ const PARTS = {
     async links() {
         const run = await open('l'), { page, invoke, data } = run, photo = async name => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${name}.png` }); }; await make(page, 'Portfólio de artista');
         const tab = name => page.locator('.lk-kinds button', { hasText: name }).click(), found = test => until(async () => JSON.parse((await decks(invoke))[0].data.canvas).nodes.some(n => n.kind === 'button' && n.link && test(n.link)));
-        const fits = await page.locator('.lz-dock, .lz-rail').evaluateAll(list => list.every(el => el.scrollHeight <= el.clientHeight + 1)); ok('barras inteiras à vista', fits);
+        const resize = (w, h) => run.app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [w, h]), first = await page.evaluate(() => [innerWidth, innerHeight]);
+        for (const h of [640, 700, first[1]]) { await resize(first[0], h); await wait(500); const bars = await page.locator('.lz-dock, .lz-rail').evaluateAll(list => list.map(el => [el.scrollHeight, el.clientHeight])); ok(`barras inteiras à vista, janela de ${h}`, bars.every(([all, seen]) => all <= seen + 1), JSON.stringify(bars)); }
         await page.click('.lz-dock [aria-label="Diagramas"]'); ok('diagramas na barra', await page.locator('.modal, [role=dialog]').first().isVisible()); await page.keyboard.press('Escape'); await wait(300);
         await page.click('.lz-rail button:has-text("Conteúdo")'); await page.locator('.modal.ct').waitFor(); ok('conteúdo na barra', true); await page.keyboard.press('Escape'); await wait(300);
         await page.click('[aria-label="Botão com link"]'); await page.waitForSelector('.lk'); await page.fill('.lk-body input', 'www.exemplo.com.br'); await photo('link-internet'); await page.click('.lk button:has-text("Criar botão")'); ok('botão nasce com o link', await found(l => l.target === 'https://www.exemplo.com.br/'));
@@ -140,4 +141,4 @@ try {
     if (shots) { const { telas } = await import('./telas.mjs'); mkdirSync('docs/screenshots', { recursive: true }); await telas(open, make, wait); }
     if (!shots) console.log(`\n${checks} verificações passaram.`);
     ok('configuração verdadeira do Claude intacta', (existsSync(real) ? readFileSync(real, 'utf8') : null) === before && codeServers() === beforeCode);
-} finally { rmSync(root, { recursive: true, force: true }); }
+} finally { rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }

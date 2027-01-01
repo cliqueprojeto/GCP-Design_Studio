@@ -37,3 +37,5 @@ html[data-palette][data-palette] .lz.lz-show { --panel: #171a26; --panel-2: #212
 .ct-wait { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 36px 20px; color: var(--muted); text-align: center; }
 .ct-search { position: relative; display: block; flex: none; } .ct-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); } .ct-search .input { padding-left: 34px; width: 100%; }
 @media (max-width: 620px) { .ct-kinds { grid-template-columns: repeat(3, 1fr); } .ct-items { grid-template-columns: 1fr; } }
+/* Telas baixas: duas colunas, para nenhuma ferramenta ficar escondida. */
+@media (max-height: 715px) { .lz-dock { width: 66px; display: grid; grid-template-columns: repeat(2, 29px); justify-content: center; align-content: start; gap: 2px; } .lz-dock .lz-tool { width: 29px; height: 28px; } .lz-docksep { grid-column: 1 / -1; width: 46px; justify-self: center; } }
