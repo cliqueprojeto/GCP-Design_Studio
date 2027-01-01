@@ -50,10 +50,11 @@ jobs:
         env:
           APLICATIVO: ${{ matrix.app }}
         run: |
-          rodar() { if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a "$@"; else "$@"; fi; }
+          rodar() { if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" "$@"; else "$@"; fi; }
           # Uma segunda tentativa: as máquinas do GitHub às vezes ficam lentas demais para os tempos do teste.
           testar() { rodar node scripts/smoke.mjs "$1" "--app=$APLICATIVO" || { echo "::warning::$1 falhou na primeira vez"; rodar node scripts/smoke.mjs "$1" "--app=$APLICATIVO"; }; }
-          for parte in basico links conteudo gravacao conector ia exportar; do testar "$parte"; done
+          for parte in basico links conteudo gravacao conector ia exportar; do testar "$parte" || falhas="${falhas:-} $parte"; done
+          [ -z "${falhas:-}" ] || { echo "::error::Partes com falha:$falhas"; exit 1; }
       - name: Instalar no Windows e testar
         if: runner.os == 'Windows'
         shell: pwsh
@@ -72,11 +73,11 @@ jobs:
           sudo apt-get install -y ./release/*-linux-amd64.deb
           test -x /usr/bin/gcp-design-studio
           desktop-file-validate /usr/share/applications/gcp-design-studio.desktop
-          dbus-run-session -- xvfb-run -a node scripts/smoke.mjs basico "--app=/opt/GCP Design Studio/gcp-design-studio"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/smoke.mjs basico "--app=/opt/GCP Design Studio/gcp-design-studio"
           sudo apt-get remove -y gcp-design-studio
           mkdir -p /tmp/pacote && tar -xzf release/*-linux-x64.tar.gz -C /tmp/pacote
           sudo sh /tmp/pacote/*/instalar.sh
-          dbus-run-session -- xvfb-run -a node scripts/smoke.mjs basico --app=/opt/gcp-design-studio/gcp-design-studio
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/smoke.mjs basico --app=/opt/gcp-design-studio/gcp-design-studio
           sudo sh /opt/gcp-design-studio/instalar.sh --remover
           test ! -e /opt/gcp-design-studio
       - uses: actions/upload-artifact@v4

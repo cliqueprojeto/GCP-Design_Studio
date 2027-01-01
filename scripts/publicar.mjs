@@ -22,6 +22,7 @@ need(!/co-authored-by|generated with/i.test(out('git', 'log', '--format=%B')), '
 if (problems.length) { console.error(`A versão ${version} ainda não pode sair:\n- ${problems.join('\n- ')}`); process.exit(1); }
 show('npm', 'run', 'typecheck'); show('npm', 'test'); show('npm', 'run', 'i18n');
 if (!send) { console.log(`\nVersão ${version} pronta. Para publicar: npm run publicar -- --enviar`); process.exit(0); }
-show('git', 'push', 'origin', 'main');
+// Usa a conta conectada no gh: a senha guardada pelo sistema costuma vencer.
+show('git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', '-c', 'http.postBuffer=157286400', 'push', 'origin', 'main');
 show('gh', 'workflow', 'run', 'release.yml', '--repo', REPO, '-f', 'ref=main');
 console.log(`\nVersão ${version} em produção. Acompanhe em https://github.com/${REPO}/actions`);

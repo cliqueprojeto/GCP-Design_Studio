@@ -24,7 +24,7 @@ const open = async (name, options = {}) => {
     const data = join(root, name), run = await launch(data, { executable: executable && resolve(executable), ...options }), { page } = run;
     page.setDefaultTimeout(12_000); const invoke = (...a) => page.evaluate(x => window.studio.invoke(...x), a);
     await page.waitForFunction(() => document.querySelector('.welcome, .nav'));
-    if (await page.locator('.welcome').count()) { if (options.language) await page.selectOption('.welcome select', options.language); await page.locator('.welcome .btn.ghost.lg').click(); }
+    if (await page.locator('.welcome').count()) { await page.selectOption('.welcome select', options.language || 'pt'); await page.locator('.welcome .btn.ghost.lg').click(); }
     await page.waitForSelector('.nav'); return { ...run, data, invoke };
 };
 const make = async (page, title) => { await page.click('.nav-new'); await page.locator('.fixed button', { hasText: title }).first().click(); await page.locator('.fixed button:text-is("Criar")').click(); await page.waitForSelector('.lz-app .lz-strip'); await wait(900); };
