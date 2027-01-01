@@ -18,8 +18,8 @@
 html[data-palette][data-palette] .lz.lz-show { --panel: #171a26; --panel-2: #212536; --text: #f4f5fb; --muted: #a6acc4; --border: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .1); --accent: #8b7bff; --accent-2: #38bdf8; --accent-text: #fff; --accent-soft: rgba(139, 123, 255, .25); --accent-grad: linear-gradient(120deg, #6d4df2, #8b5cf6); color: var(--text); color-scheme: dark; }
 .lz .btn > svg { flex: none; }
 /* Janela baixa: as ferramentas encolhem em vez de sumir na rolagem. */
-@media (max-height: 880px) { .lz-dock { gap: 1px; padding: 4px 0; } .lz-dock .lz-tool { height: 30px; } .lz-dock .lz-tool svg { width: 17px; height: 17px; } .lz-docksep { margin: 2px 0; } }
-@media (max-height: 740px) { .lz-dock .lz-tool { height: 25px; } .lz-rail button { padding: 5px 2px; gap: 2px; } .lz-rail button svg { width: 17px; height: 17px; } }
+@media (max-height: 970px) { .lz-dock { gap: 1px; padding: 4px 0; } .lz-dock .lz-tool { height: 30px; } .lz-dock .lz-tool svg { width: 17px; height: 17px; } .lz-docksep { margin: 2px 0; } }
+@media (max-height: 785px) { .lz-dock .lz-tool { height: 25px; } .lz-rail button { padding: 5px 2px; gap: 2px; } .lz-rail button svg { width: 17px; height: 17px; } }
 .lk-body > .lz-field { flex: none; }
 .lzs .lzs-link { transform: translate(-18px, 12px); white-space: nowrap; }
 /* Trazer conteúdo */
