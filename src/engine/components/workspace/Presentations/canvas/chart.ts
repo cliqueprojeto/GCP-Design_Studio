@@ -1,5 +1,5 @@
 /** Gráficos desenhados em SVG, com uma ou várias séries. */
-import { isHex, mix, readable } from './palette';
+import { contrast, ensure, isHex, mix, readable } from './palette';
 import type { CanvasNode, ChartType, NodeChart } from './types';
 
 export const CHARTS: { id: ChartType; label: string; group: string; many?: boolean }[] = [
@@ -16,10 +16,18 @@ export const sampleChart = (type: ChartType): NodeChart => isMany(type)
     : type === 'progress' ? { type, title: '', items: [{ label: 'Captação', value: 72 }, { label: 'Execução', value: 45 }, { label: 'Metas', value: 88 }] }
         : type === 'people' ? { type, title: '', items: [{ label: 'pessoas de cada 10 participaram', value: 7 }] } : type === 'kpi' ? { type, title: '', items: [{ label: 'pessoas atendidas', value: 12500 }] }
             : { type, title: '', items: [{ label: 'Teatro', value: 42 }, { label: 'Música', value: 31 }, { label: 'Dança', value: 24 }, { label: 'Circo', value: 15 }] };
+/** O mesmo conteúdo em outro tipo de gráfico. */
+export const castChart = (chart: NodeChart, type: ChartType): NodeChart => isMany(type) === isMany(chart.type) ? { ...chart, type } : isMany(type) ? { ...chart, type, series: chart.series || [chart.title || 'Valor'], items: chart.items.map(i => ({ ...i, values: i.values || [i.value] })) } : { ...chart, type, items: chart.items.map(i => ({ ...i, value: i.values?.[0] ?? i.value })) };
 export const formatValue = (value: number, format?: NodeChart['format'], short = false) => {
     if (short && Math.abs(value) >= 1e6) return `${format === 'brl' ? 'R$ ' : ''}${(value / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`;
     if (short && Math.abs(value) >= 1e4) return `${format === 'brl' ? 'R$ ' : ''}${(value / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`;
-    return format === 'brl' ? value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2 }) : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${format === 'percent' ? '%' : ''}`;
+    return format === 'brl' ? value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: Math.abs(value) >= 1000 || Number.isInteger(value) ? 0 : 2 }) : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${format === 'percent' ? '%' : ''}`;
+};
+/** As duas cores do gráfico, trocadas quando se confundem com o fundo do slide. */
+export const chartInks = (a: string, b: string, paper: string): [string, string] => {
+    if (!isHex(a) || !isHex(b) || !isHex(paper)) return [a, b];
+    const clear = (c: string) => contrast(c, paper) >= 1.5, first = clear(a) ? a : clear(b) ? b : ensure(a, paper, 2);
+    return [first, first === a && clear(b) ? b : ensure(first === a ? b : a, paper, 2)];
 };
 export const chartColors = (n: CanvasNode, count = 8): string[] => {
     if (n.chart?.colors?.length) return Array.from({ length: count }, (_, i) => n.chart!.colors![i % n.chart!.colors!.length]);

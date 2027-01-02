@@ -4,8 +4,11 @@
  * Autoria: Bruno Albertini | Gestão Cultural Pro.
  */
 import { ICON_ART } from './iconArt';
+import { saveImage, saveSound, saveVoice, toolsOf, VOICES } from './deckMedia';
 import { ID, LIST, OBJ, S, E, PAGE, ToolError, badRequest, conflict, has, nowIso, tool, type Desk } from './core';
 import { FORMAT, applyPlan, cleanSpec, describe, opLabel, type AiOp } from '../../engine/components/workspace/Presentations/canvas/aiOps';
+import { EFFECT_PROMPT, MUSIC_PROMPT } from '../../engine/components/workspace/Presentations/canvas/soundAi';
+import { audioView, isStudioOp, studioGuide, studioProblem, STUDIO_FORMAT, STUDIO_TOPICS, type StudioTools } from '../../engine/components/workspace/Presentations/canvas/studioOps';
 import { canvasFields, EMPTY_SCENE } from '../../engine/components/workspace/Presentations/canvas/fields';
 import { FORMATS, clampSize, formatById, fromUnit, matchPages, pageSizeOf, resizePages, sizeText } from '../../engine/components/workspace/Presentations/canvas/formats';
 import { arrangeSlides, contentOf, framesOf } from '../../engine/components/workspace/Presentations/canvas/geometry';
@@ -15,13 +18,15 @@ import { SCENES } from '../../engine/components/workspace/Presentations/canvas/s
 import { specsToNodes } from '../../engine/components/workspace/Presentations/canvas/convert';
 import { textHeight } from '../../engine/components/workspace/Presentations/canvas/draw';
 import { TEMPLATES, TEMPLATE_GROUPS, buildTemplate, templateById, templateSize, templateStyle } from '../../engine/components/workspace/Presentations/canvas/templates';
-import type { CanvasData, CanvasNode, DeckStyle } from '../../engine/components/workspace/Presentations/canvas/types';
+import type { CanvasData, CanvasNode, Clip, DeckStyle } from '../../engine/components/workspace/Presentations/canvas/types';
 import { fingerprint, versionChanges } from '../../engine/components/workspace/Presentations/canvas/versionDiff';
 import { canvasOf } from '../../engine/components/workspace/Presentations/canvas/fields';
 
 const DOCS = 'workspace_docs', VERSIONS = 'workspace_doc_versions', USER = 'local';
 const newId = () => { const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; return Array.from(crypto.getRandomValues(new Uint8Array(20)), n => letters[n % 62]).join(''); };
 export const deck = (a: Desk, id: string) => { const d = a.store.get(DOCS, id); if (!d || d.isDeckLibrary || !(d.isDeck || d.deckStyle)) throw new ToolError('nao_encontrada', 'Apresentação não encontrada.'); return d; };
+/** Nome da pasta em que a apresentação está guardada. */
+const folderOf = (a: Desk, key?: string): string | undefined => { if (!key) return undefined; const names = [a.store.get(DOCS, 'pastas_local')?.folders, a.store.get('workspace_private_docs', 'pastas_local_local')?.folders]; return names.map(f => f?.[key]?.name).find(Boolean) || (key.startsWith('pasta-') ? undefined : key); };
 /** O que está na tela vale mais que o gravado: a pessoa pode ter mudado algo agora mesmo. */
 const openRoom = async (a: Desk, id: string, stored: any): Promise<{ data: CanvasData; commit: (next: CanvasData) => Promise<void> }> => { const live = await a.room.read(id); return { data: live || canvasOf(stored), commit: async next => { if (live) await a.room.commit(id, next); } }; };
 
@@ -33,14 +38,15 @@ const iconsOf = (ops: AiOp[]) => new Map(ops.filter(op => typeof op.icone === 's
 
 // ───────────────────────── Operações ─────────────────────────
 const OPS = LIST('Operações, na ordem. O formato de cada uma está em apresentacao_guia_consultar (assunto "operacoes"). Os identificadores (e1, e2...) são os da última consulta.', { type: 'object', description: 'Operação.', free: true }, 200);
-function run(data: CanvasData, raw: any[], aliases: Map<string, string>) {
+function run(data: CanvasData, raw: any[], aliases: Map<string, string>, studio: StudioTools = {}) {
     const ops = raw.filter(op => op && typeof op.op === 'string') as AiOp[], icons = iconsOf(ops), refused: any[] = [], used: AiOp[] = [];
     raw.forEach((op, i) => {
+        if (op && typeof op.op === 'string' && isStudioOp(op)) { const reason = studioProblem(op, data, aliases, studio); if (reason) refused.push({ operacao: i + 1, op: op.op, motivo: reason }); else used.push(op); return; }
         const label = op && typeof op.op === 'string' ? opLabel(op, data, aliases) : null;
-        const reason = !label ? 'Operação, elemento ou slide não reconhecido, ou bloqueado.' : op.op === 'imagem' ? 'Ajustes de foto são feitos no editor.' : (op.op === 'icone' || op.tipo === 'icone') && !icons.has(op.icone) ? 'Nenhum ícone com essa palavra.' : '';
+        const reason = !label ? 'Operação, elemento ou slide não reconhecido, ou bloqueado.' : op.op === 'imagem' ? 'Os ajustes finos de foto são feitos no editor. Para colocar ou trocar fotos, use "foto".' : (op.op === 'icone' || op.tipo === 'icone') && !icons.has(op.icone) ? 'Nenhum ícone com essa palavra.' : '';
         if (reason) refused.push({ operacao: i + 1, op: op?.op, motivo: reason }); else used.push(op);
     });
-    return { data: applyPlan(data, used, aliases, icons), done: used.length, refused };
+    return { data: applyPlan(data, used, aliases, icons, studio), done: used.length, refused };
 }
 /** O que o assistente não consegue ver: texto que não coube, saiu da página ou ficou por cima de outro. */
 function warnings(data: CanvasData) {
@@ -85,32 +91,34 @@ function build(x: any): CanvasData {
     return { nodes: arrangeSlides(size ? matchPages(nodes, size) : nodes), edges: [], style, view: 'slides' };
 }
 
-const GUIDE = ['modelos', 'operacoes', 'aparencia'];
+const GUIDE = ['modelos', 'operacoes', 'aparencia', ...STUDIO_TOPICS, 'receitas'];
 tool({
     name: 'apresentacao_guia_consultar', title: 'Guia de apresentações', kind: 'read',
-    description: 'Consulte antes de criar ou editar. Sem argumentos, mostra os modelos prontos (projetos, orçamentos, convites, cartazes, posts...), os formatos e como trabalhar. Com assunto "operacoes", o formato de cada operação; com "aparencia", estilos, ilustrações e ícones. Com modelo, mostra as páginas e os textos do modelo, com os identificadores para trocar já na criação.',
+    description: 'Consulte antes de criar ou editar. Sem argumentos, mostra os modelos prontos (projetos, orçamentos, convites, cartazes, posts...), os formatos e como trabalhar. Com assunto "operacoes", o formato de cada operação; com "aparencia", estilos, ilustrações e ícones; com "mockups", "imagens", "decoracoes", "sons", "graficos" e "marca", o que há em cada biblioteca; com "receitas", como compor músicas e efeitos. Com modelo, mostra as páginas e os textos do modelo, com os identificadores para trocar já na criação.',
     props: { assunto: E('Parte do guia.', ...GUIDE), modelo: S('Código de um modelo.', 60), ...FORMAT_FIELD, estilo: STYLE_FIELD },
     run: async (a, x) => {
         if (x.modelo) { const data = build(x), v = view(data); return { modelo: x.modelo, tamanho: sizeText(pageSizeOf(data.nodes)), estilo: styleView(styleOf(data)), paginas: v.text, como_usar: 'Chame apresentacao_criar com o mesmo modelo, formato, orientacao, medida e estilo, e troque os textos em operacoes usando estes identificadores.' }; }
-        if (x.assunto === 'operacoes') return { operacoes: FORMAT.slice(FORMAT.indexOf('TEXTO E CONTEÚDO')), observacao: 'Envie só a lista de operações. A operação "imagem" (ajuste de foto) não está disponível pelo conector; fotos são colocadas pela pessoa no editor.' };
+        if (x.assunto === 'operacoes') return { operacoes: `${FORMAT.slice(FORMAT.indexOf('TEXTO E CONTEÚDO'))}\n\n${STUDIO_FORMAT}`, observacao: 'Envie só a lista de operações. A operação "imagem" (ajuste fino) não está disponível pelo conector: para fotos, use apresentacao_imagem_enviar e a operação "foto".' };
+        if (x.assunto === 'receitas') return { musica: MUSIC_PROMPT, efeito: EFFECT_PROMPT, como_usar: 'Escreva você mesmo a receita e envie o objeto em "receita" na ferramenta apresentacao_som_criar. Não usa a chave de IA da pessoa.' };
+        const studio = x.assunto ? studioGuide(x.assunto, x.assunto === 'marca' || x.assunto === 'sons' ? toolsOf(a) : {}) : null; if (studio) return studio;
         if (x.assunto === 'aparencia') return { estilos: STYLES.map(s => ({ id: s.id, ...styleView(s) })), ilustracoes: SCENES.map(s => ({ id: s.id, nome: s.label })), icones: Object.fromEntries(Object.entries(ICON_WORDS).map(([g, l]) => [g, l.split(';').map(i => i.split(':')[1]).join(', ')])) };
         return {
             como_trabalhar: ['Escolha o modelo mais próximo do pedido e veja as páginas dele com modelo=<código>.', 'Junte o conteúdo real com a pessoa e em Conteúdos (conteudos_listar, conteudo_consultar) e confirme o que faltar. Não invente números, nomes nem datas.', 'Crie com apresentacao_criar, trocando todos os textos de exemplo em operacoes. Páginas que não servem: "remover_slide". Páginas a mais: "slide" ou "adicionar".', 'Leia os avisos na resposta, confira o resultado com apresentacao_ver e corrija com apresentacao_editar. Ao terminar, use apresentacao_abrir para mostrar na tela.'],
-            qualidade: ['Uma ideia por página, título curto que diz a conclusão, pouco texto.', 'Mantenha margens, alinhamentos e as cores do estilo. No máximo duas fontes.', 'Use ilustrações ("cena" ou "desenho" em SVG), ícones, números grandes, gráficos e tabelas no lugar de listas longas.', 'Coloque a fala nas notas do orador.'],
+            qualidade: ['Uma ideia por página, título curto que diz a conclusão, pouco texto.', 'Mantenha margens, alinhamentos e as cores do estilo. No máximo duas fontes.', 'Use ilustrações ("cena" ou "desenho" em SVG), ícones, números grandes, gráficos e tabelas no lugar de listas longas.', 'Havendo kit de marca, aplique com a operação "marca" e use as logomarcas dele.', 'Para produtos e brindes, use mockups; para vida ao fundo, decorações discretas.', 'Coloque a fala nas notas do orador.'],
             modelos: Object.entries(TEMPLATE_GROUPS).map(([id, label]) => ({ grupo: label, modelos: TEMPLATES.filter(t => t.group === id).map(t => ({ codigo: t.id, nome: t.title, para: t.detail, formato: t.format, paginas: t.pages.map(p => p.name) })) })),
-            formatos: FORMATS.map(f => ({ id: f.id, nome: f.label, medida: f.hint })), mais: { operacoes: 'assunto=operacoes', aparencia: 'assunto=aparencia' },
+            formatos: FORMATS.map(f => ({ id: f.id, nome: f.label, medida: f.hint })), mais: Object.fromEntries(GUIDE.slice(1).map(id => [id, `assunto=${id}`])),
         };
     },
 });
 tool({
     name: 'apresentacoes_listar', title: 'Listar apresentações', kind: 'read', description: 'Lista as apresentações e peças gráficas deste computador, da mais recente para a mais antiga.',
     props: { busca: S('Parte do título ou do conteúdo.', 100), ...PAGE },
-    run: async (a, x) => { const all = a.store.list({ col: DOCS, where: [['isDeck', '==', true]] }).filter(({ data: d }) => !d.isDeckLibrary && has(x.busca, d.title, d.contentText)).sort((p, q) => String(q.data.updatedAt).localeCompare(String(p.data.updatedAt))), from = Number(x.cursor) || 0, size = x.limit || 25; return { itens: all.slice(from, from + size).map(({ id, data: d }) => ({ id, titulo: d.title, projeto: d.projectName || undefined, slides: d.slideCount, tamanho: d.pageSize ? sizeText(d.pageSize as any) : undefined, atualizada_em: d.updatedAt })), total: all.length, next_cursor: from + size < all.length ? String(from + size) : undefined }; },
+    run: async (a, x) => { const all = a.store.list({ col: DOCS, where: [['isDeck', '==', true]] }).filter(({ data: d }) => !d.isDeckLibrary && has(x.busca, d.title, d.contentText)).sort((p, q) => String(q.data.updatedAt).localeCompare(String(p.data.updatedAt))), from = Number(x.cursor) || 0, size = x.limit || 25; return { itens: all.slice(from, from + size).map(({ id, data: d }) => ({ id, titulo: d.title, pasta: folderOf(a, d.folder as string), slides: d.slideCount, tamanho: d.pageSize ? sizeText(d.pageSize as any) : undefined, atualizada_em: d.updatedAt })), total: all.length, next_cursor: from + size < all.length ? String(from + size) : undefined }; },
 });
 tool({
     name: 'apresentacao_consultar', title: 'Ler apresentação', kind: 'read', description: 'Mostra os slides com todos os elementos (texto, posição, cores), o estilo e a versao, exigida para editar.',
     props: { id: ID('da apresentação'), slides: LIST('Números dos slides. Vazio mostra todos.', { type: 'integer', description: 'Número.', minimum: 1, maximum: 500 }, 60) }, required: ['id'],
-    run: async (a, { id, slides }) => { const d = deck(a, id), { data } = await openRoom(a, id, d), v = view(data, slides); return { id, titulo: d.title, projeto: d.projectName || undefined, versao: fingerprint(data), total_de_slides: v.total, tamanho: framesOf(data.nodes).length ? sizeText(pageSizeOf(data.nodes)) : undefined, estilo: styleView(styleOf(data)), slides: v.text, aviso: v.cut ? 'Conteúdo cortado. Consulte poucos slides por vez.' : undefined }; },
+    run: async (a, { id, slides }) => { const d = deck(a, id), { data } = await openRoom(a, id, d), v = view(data, slides); return { id, titulo: d.title, pasta: folderOf(a, d.folder as string), versao: fingerprint(data), total_de_slides: v.total, tamanho: framesOf(data.nodes).length ? sizeText(pageSizeOf(data.nodes)) : undefined, estilo: styleView(styleOf(data)), slides: v.text, audio: audioView(data), aviso: v.cut ? 'Conteúdo cortado. Consulte poucos slides por vez.' : undefined }; },
 });
 tool({
     name: 'apresentacao_ver', title: 'Ver slide', kind: 'read', description: 'Mostra a imagem de um slide, como ele aparece na tela. Use depois de criar ou editar, para conferir alinhamento, sobras e leitura.',
@@ -133,7 +141,7 @@ tool({
     props: { ...BASE, modelo: S('Código do modelo.', 60), slides: LIST('Slides pelo conteúdo, quando não houver modelo.', SPEC, 40), ...FORMAT_FIELD, estilo: STYLE_FIELD, operacoes: OPS }, required: ['titulo'],
     run: async (a, x) => {
         if (x.modelo && x.slides) throw badRequest('escolha_um', 'Informe modelo ou slides, não os dois. Com modelo, use a operação "slide" para páginas novas.');
-        const start = build(x), out = run(start, x.operacoes || [], view(start).aliases);
+        const start = build(x), out = run(start, x.operacoes || [], view(start).aliases, toolsOf(a));
         const sample = x.modelo ? new Set(contentOfAll(build(x))) : new Set<string>(), left = [...new Set(contentOfAll(out.data).filter(t => sample.has(t)))];
         return { ...create(a, x, out.data), operacoes_aplicadas: out.done, recusadas: out.refused, avisos: warnings(out.data), textos_de_exemplo_que_ficaram: left.slice(0, 40) };
     },
@@ -146,7 +154,7 @@ tool({
     run: async (a, x, app) => {
         const d = deck(a, x.id), room = await openRoom(a, x.id, d), sum = fingerprint(room.data);
         if (sum !== x.versao) throw conflict('versao_desatualizada', 'A apresentação mudou depois da sua leitura. Consulte de novo e refaça as operações.');
-        const out = run(room.data, x.operacoes || [], view(room.data).aliases), size = sizeOf(x), style = styleById(x.estilo); let next = out.data;
+        const out = run(room.data, x.operacoes || [], view(room.data).aliases, toolsOf(a)), size = sizeOf(x), style = styleById(x.estilo); let next = out.data;
         if (style) next = { ...next, style, nodes: applyStyle(next.nodes, styleOf(next), style) };
         if (size) next = { ...next, nodes: resizePages(next, size) };
         const changed = fingerprint(next) !== sum, now = nowIso();
@@ -169,4 +177,46 @@ tool({
     props: { id: ID('da apresentação'), ...BASE, ...FORMAT_FIELD }, required: ['id', 'titulo'],
     run: async (a, x) => { const d = deck(a, x.id), { data } = await openRoom(a, x.id, d), size = sizeOf(x), next = { ...data, recordings: undefined, nodes: size ? resizePages(data, size) : data.nodes }; return { ...create(a, x, next, d), avisos: warnings(next) }; },
 });
-
+/** Muda uma parte do conteúdo de agora, sem exigir leitura antes: só acrescenta. */
+async function touch(a: Desk, id: string, app: string, edit: (data: CanvasData) => CanvasData) {
+    const d = deck(a, id), room = await openRoom(a, id, d), next = edit(room.data), now = nowIso(), fields = fieldsOf(next, d.content || '');
+    keepVersion(a, id, d.title, room.data, app, now); await room.commit(next);
+    a.store.write([{ type: 'update', col: DOCS, id, data: { ...fields, updatedAt: now, lastModifiedBy: USER } }]);
+    return { id, versao: fingerprint(next), mudancas: versionChanges(room.data, next) };
+}
+/** Os sons ficam também na lista da apresentação, para usar de novo. */
+const withSounds = (data: CanvasData, clips: Clip[]): CanvasData => ({ ...data, audio: { ...data.audio, files: [...(data.audio?.files || []), ...clips] } });
+const SLIDE = { type: 'integer', description: 'Número do slide.', minimum: 1, maximum: 500 };
+tool({
+    name: 'apresentacao_imagem_enviar', title: 'Enviar imagem para apresentações', kind: 'write',
+    description: 'Guarda uma foto, logomarca ou arte (PNG, JPG, WebP ou GIF) e devolve o endereço para usar nas operações "foto", "mockup", "kit" e "colagem". Use arquivo para imagens deste computador (o caminho completo), url para imagens públicas de até 10 MB ou base64. Use só imagens que a pessoa tem direito de usar.',
+    props: { nome: S('Nome do arquivo.', 80), arquivo: S('Caminho completo da imagem no computador.', 1000), url: S('Endereço https da imagem.', 2000), base64: S('Conteúdo em base64.', 30_000_000) }, required: ['nome'],
+    run: async (a, x) => saveImage(a, x),
+});
+tool({
+    name: 'apresentacao_som_criar', title: 'Criar música ou efeito', kind: 'write',
+    description: 'Cria uma música ou um efeito sonoro a partir de uma receita escrita por você (formato em apresentacao_guia_consultar, assunto "receitas") e guarda nos áudios da apresentação. Com "usar", já aplica. Antes de compor, veja em "sons" se há algo pronto. Não usa a chave de IA da pessoa.',
+    props: { id: ID('da apresentação'), tipo: E('O que criar.', 'musica', 'efeito'), receita: { type: 'object', description: 'Receita.', free: true }, usar: E('Onde aplicar: "trilha" toca na apresentação inteira; "slide", quando o slide chega. Vazio só guarda.', 'trilha', 'slide'), slide: SLIDE }, required: ['id', 'tipo', 'receita'],
+    run: async (a, x, app) => {
+        const d = deck(a, x.id), room = await openRoom(a, x.id, d); if (x.usar === 'slide' && !framesOf(room.data.nodes)[(x.slide || 0) - 1]) throw badRequest('slide_invalido', 'Informe um slide que existe.');
+        const clip = await saveSound(a, x.tipo === 'musica' ? 'music' : 'effect', x.receita);
+        const out = await touch(a, x.id, app, data => { const next = withSounds(data, [clip]); if (x.usar === 'trilha') return { ...next, audio: { ...next.audio, music: { ...clip, volume: data.audio?.music?.volume ?? 0.5 } } }; const frame = x.usar === 'slide' ? framesOf(data.nodes)[x.slide - 1] : undefined; return frame ? { ...next, nodes: next.nodes.map(n => (n.id === frame.id ? { ...n, sound: clip } : n)) } : next; });
+        return { ...out, som: clip.name, segundos: clip.seconds, endereco: clip.src };
+    },
+});
+tool({
+    name: 'apresentacao_narrar', title: 'Narrar slides', kind: 'write',
+    description: 'Gera narração com voz em português do Brasil e coloca nos slides, com legenda. Usa a chave do Google Gemini guardada em Configurações, um pedido por slide: confirme os textos com a pessoa antes. Até 10 slides por vez.',
+    props: { id: ID('da apresentação'), voz: E('Femininas: Kore (firme), Aoede (leve), Leda (jovem), Sulafat (acolhedora), Zephyr (animada). Masculinas: Charon (informativo), Orus (firme), Puck (animado), Achird (amigável), Fenrir (enérgico). Padrão: Kore.', ...VOICES), jeito: S('Jeito de falar, ex.: com calma e acolhimento.', 200), falas: LIST('Uma fala por slide. Cerca de 14 caracteres por segundo.', OBJ({ slide: SLIDE, texto: S('O que será dito.', 1500) }, ['slide', 'texto']), 10) }, required: ['id', 'falas'],
+    run: async (a, x, app) => {
+        const d = deck(a, x.id), room = await openRoom(a, x.id, d), frames = framesOf(room.data.nodes), list = (x.falas as { slide: number; texto: string }[]).filter(f => f.texto.trim());
+        if (!list.length || list.some(f => !frames[f.slide - 1]) || new Set(list.map(f => f.slide)).size < list.length) throw badRequest('slide_invalido', 'Informe uma fala para cada slide existente, sem repetir.');
+        const made: PromiseSettledResult<Clip>[] = []; for (let i = 0; i < list.length; i += 3) made.push(...await Promise.allSettled(list.slice(i, i + 3).map(f => saveVoice(a, f.texto.trim(), x.voz || 'Kore', x.jeito || '')))); const ready = made.flatMap((m, i) => (m.status === 'fulfilled' ? [{ slide: list[i].slide, frame: frames[list[i].slide - 1].id, clip: m.value }] : [])), failed = made.flatMap((m, i) => (m.status === 'rejected' ? [{ slide: list[i].slide, motivo: reasonOf(m.reason) }] : []));
+        if (!ready.length) throw badRequest('narracao_indisponivel', failed[0].motivo);
+        // A voz demora: a apresentação é lida de novo, para não desfazer o que mudou nesse meio tempo.
+        const out = await touch(a, x.id, app, data => { const next = withSounds(data, ready.map(r => r.clip)); return { ...next, nodes: next.nodes.map(n => { const own = ready.find(r => r.frame === n.id); return own ? { ...n, voice: own.clip } : n; }) }; });
+        return { ...out, narrados: ready.map(r => ({ slide: r.slide, segundos: r.clip.seconds })), nao_narrados: failed };
+    },
+});
+/** As mensagens da IA do aplicativo chegam prontas; o resto não expõe detalhes. */
+const reasonOf = (e: any) => (e?.name === 'AiError' || e instanceof ToolError ? String(e.message) : 'Não foi possível gerar a voz agora. Tente de novo em alguns minutos.');

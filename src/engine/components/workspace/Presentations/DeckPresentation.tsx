@@ -17,6 +17,7 @@ const DeckPresentation: React.FC<{ deck: Pick<DeckDoc, 'title' | 'content' | 'de
         let alive = true;
         const ids = [...new Set(data.nodes.map(n => n.pageId || '').filter(Boolean))];
         const fonts = deck.institutionId ? readLibrary(deck.institutionId).then(library => addCustomFonts(library.fonts)).catch(() => undefined) : undefined;
+        addCustomFonts(data.fonts || []);
         void Promise.all([ids.length ? pagePreviews(ids, userId) : new Map<string, PagePreview>(), fonts]).then(([list]) => { if (alive) setPages(list); });
         return () => { alive = false; };
     }, []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -151,7 +151,7 @@ const chartNode = (doc: Document | null, theme: Theme): Partial<CanvasNode> | nu
     return { kind: 'chart', color: series[0].color || accents[0], chart: { type, title, ...(many || ['radar', 'columnGroup'].includes(type) ? { series: series.map(s => s.name) } : {}), items: series[0].values.map((value, i) => ({ label: labels[i] || '', value, ...(many || ['radar', 'columnGroup'].includes(type) ? { values: series.map(s => s.values[i] || 0) } : {}) })), colors: slices ? series[0].values.map((_, i) => series[0].points[i] || accents[i % 6]) : series.map((s, i) => s.color || accents[i % 6]), labels: true, legend: many || slices } };
 };
 
-export interface ImportedCanvas { title: string; nodes: CanvasNode[]; /** Itens sem equivalente. */ skipped: number; /** Fontes trocadas por parecidas. */ replaced: { from: string; to: string }[] }
+export interface ImportedCanvas { title: string; nodes: CanvasNode[]; /** Itens sem equivalente. */ skipped: number; /** Fontes trocadas por parecidas. */ replaced: { from: string; to: string }[]; /** Fontes trazidas com o arquivo, ainda por enviar. */ fonts?: { family: string; file: File; whole: boolean }[] }
 
 export const readPptx = async (data: ArrayBuffer, onProgress?: (done: number, total: number) => void): Promise<ImportedCanvas> => {
     if (data.byteLength > MAX_FILE) throw new Error('ARQUIVO_GRANDE');
@@ -210,11 +210,12 @@ export const readPptx = async (data: ArrayBuffer, onProgress?: (done: number, to
                             const cp = kid(cell, 'tcPr'), own = fillOf(cp, theme), head = !r && styled && look?.getAttribute('firstRow') === '1', fill = own || (head ? { color: accent } : styled && look?.getAttribute('bandRow') === '1' && r % 2 ? { color: '#eef1f7' } : {}), info = textOf(kid(cell, 'txBody'), flow([], head && !own ? '#ffffff' : ink)), words: Partial<CanvasNode> = info?.text.trim() ? wordsNode(info) : {}, cs = Math.max(1, num(cell, 'gridSpan')), rs = Math.max(1, num(cell, 'rowSpan')), line = colorOf(kid(cp, 'lnB', 'solidFill'), theme).color || colorOf(kid(cp, 'lnT', 'solidFill'), theme).color;
                             if (words.rich || words.link || words.underline || words.strike || (fill as { fill?: string }).fill === 'gradient') plain = false; if (line) lines.push(line); if (words.font && words.text) families.set(words.font, (families.get(words.font) || 0) + words.text.length);
                             grid[r][c] = (words.text || '').trim(); if (cs > 1 || rs > 1) merges.push({ r, c, rs, cs });
-                            cells[`${r}:${c}`] = { bg: fill.color && fill.color !== 'transparent' ? fill.color : undefined, color: words.color || ink, align: words.align === 'center' || words.align === 'right' ? words.align : 'left', bold: Boolean(words.bold), italic: words.italic, size: words.fontSize };
+                            cells[`${r}:${c}`] = { bg: fill.color && fill.color !== 'transparent' ? fill.color : undefined, color: words.color || ink, align: words.align === 'center' || words.align === 'right' ? words.align : 'left', bold: Boolean(words.bold), italic: words.italic, size: words.fontSize, font: words.text ? words.font : undefined };
                         }));
-                        if (!plain || families.size > 1) return null;
+                        if (!plain) return null; const main = [...families].sort((a, b) => b[1] - a[1])[0]?.[0];
+                        Object.values(cells).forEach(cell => { if (cell.font === main) cell.font = undefined; });
                         const table: NodeTable = { columns: grid[0], rows: grid.slice(1), widths, heights: heights.map(v => v || tall / list.length), noHead: true, cells, merges: merges.length ? merges : undefined, look: 'grid', line: lines[0] || '#d5d9e4' };
-                        return { color: accent, textColor: ink, font: [...families.keys()][0] || theme.minor, fontSize: 18, table: JSON.parse(JSON.stringify(table)) };
+                        return { color: accent, textColor: ink, font: main || theme.minor, fontSize: 18, table: JSON.parse(JSON.stringify(table)) };
                     }
                     rows.forEach((row, r) => {
                         const h = box.h * (heights[r] / tall || 1 / rows.length); let x = box.x;

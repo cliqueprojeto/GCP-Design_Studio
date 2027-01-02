@@ -8,7 +8,7 @@ export interface SavedFilter { id: string; name: string; filter: DeckFilter; ter
 export type Facet = 'people' | 'period' | 'links' | 'formats' | 'access';
 export const NO_FILTER: DeckFilter = { people: [], role: 'any', period: '', from: '', to: '', date: 'updatedAt', links: [], formats: [], access: '' };
 export const PERIODS: [Period, string][] = [['', 'Qualquer data'], ['today', 'Hoje'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['year', 'Este ano'], ['range', 'Escolher as datas']];
-export const GROUPS = { none: 'Sem agrupar', person: 'Quem criou', link: 'Projeto', month: 'Mês', format: 'Formato' } as const;
+export const GROUPS = { none: 'Sem agrupar', person: 'Quem criou', link: 'Pasta', month: 'Mês', format: 'Formato' } as const;
 export type GroupBy = keyof typeof GROUPS;
 
 const days = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -22,7 +22,7 @@ export const periodRange = ({ period, from, to }: Pick<DeckFilter, 'period' | 'f
     if (period === 'range') return from && to && from > to ? [to, from] : [from, to];
     return period ? [dayOf(now - (Number(period) - 1) * 86_400_000), today] : ['', ''];
 };
-export const linkOf = (deck: DeckDoc) => (deck.eventId ? `e:${deck.eventId}` : deck.projectId ? `p:${deck.projectId}` : 'none');
+export const linkOf = (deck: DeckDoc) => (deck.folder || 'none');
 const sizes = new WeakMap<DeckDoc, string>();
 /** Formato da primeira página. As apresentações antigas não guardam a medida à parte, então ela vem do conteúdo. */
 export const formatIdOf = (deck: DeckDoc & { pageSize?: PageSize }): string => {

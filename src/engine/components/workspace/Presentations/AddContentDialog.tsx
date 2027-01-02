@@ -138,8 +138,11 @@ export const AddContentDialog: React.FC<{
     };
     const importFile = (file?: File) => { if (file) void add(async () => {
         const { importNote, readDeckFile } = await import('./canvas/importers');
-        const result = await readDeckFile(file, (done, total) => setStep(`Lendo o slide ${done + 1} de ${total}…`));
-        return { title: result.title, elements: [], files: {}, order: result.nodes.filter(n => n.kind === 'frame').map(n => n.id), slides: {}, canvas: { nodes: result.nodes, edges: [], view: 'slides' }, warning: importNote(result) };
+        const result = await readDeckFile(file, (done, total, note) => setStep(note || `Lendo o slide ${Math.min(total, done + 1)} de ${total}…`));
+        setStep('Guardando as fontes e as imagens…');
+        const { keepFonts } = await import('./canvas/store');
+        const fonts = await keepFonts(result.fonts || [], institutionId, currentUser);
+        return { title: result.title, elements: [], files: {}, order: result.nodes.filter(n => n.kind === 'frame').map(n => n.id), slides: {}, canvas: { nodes: result.nodes, edges: [], view: 'slides', ...(fonts.length ? { fonts } : {}) }, warning: importNote(result) };
     }); };
 
     const entries = lists[tab], term = search.trim().toLocaleLowerCase('pt-BR');
@@ -163,7 +166,7 @@ export const AddContentDialog: React.FC<{
                                 className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-6 text-center hover:border-indigo-400 hover:bg-indigo-50/40">
                                 {busy ? <Loader2 size={26} className="animate-spin text-indigo-600" /> : <FileUp size={26} className="text-indigo-600" />}
                                 <span className="font-semibold">{busy ? step || 'Enviando as imagens…' : 'Escolher arquivo .pptx ou .pdf'}</span>
-                                <span className="max-w-sm text-sm text-slate-500">Do PowerPoint, vêm textos, formas, imagens, gráficos, tabelas, fundos e notas, tudo editável. Do PDF, os textos ficam editáveis e o desenho da página vira o fundo.</span>
+                                <span className="max-w-sm text-sm text-slate-500">Do PowerPoint, vêm textos, formas, imagens, gráficos, tabelas, fundos e notas, tudo editável. Do PDF (Canva, Google Slides e outros), vêm textos, fotos, formas e desenhos em peças separadas, com as fontes do arquivo.</span>
                             </button>
                         ) : <>
                             <label className="relative block"><Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" /><span className="sr-only">Buscar</span>

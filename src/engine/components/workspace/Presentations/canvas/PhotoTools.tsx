@@ -1,17 +1,23 @@
 /** Fotos no editor: enquadrar com dois cliques, molduras, mosaicos e os botões de cada um. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair, Frame, Grid2x2, ImageUp, LayoutDashboard, Loader2, Minus, Move, Plus, Scan, SlidersHorizontal, Trash2, Ungroup } from 'lucide-react';
-import { imagesOf, nodeSvg } from './draw';
+import { Crop, Crosshair, Frame, Grid2x2, ImageUp, LayoutDashboard, Loader2, Minus, Move, Plus, RectangleHorizontal, Scan, SlidersHorizontal, Spline, Trash2, Ungroup, Shirt } from 'lucide-react';
+import { artColors, artSvg, recolorArt } from './art';
+import { imagesOf, nodeSvg, sceneSvg } from './draw';
 import type { Point, Rect } from './geometry';
 import { useEditor } from './Panels';
+import { COLLAGES, collageNodes, COLLAGE_H, COLLAGE_W } from './collage';
+import { mockupOf } from './mockups';
+import { PrintControls } from './PrintTools';
+import { isHex } from './palette';
 import { cellOf, centerView, countOf, dropCell, evenBar, FRAMES, MAX_MOSAIC, maxView, mosaicLayout, mosaicOptions, moveBar, panView, photoBox, swapCells, viewOf, withLayout, zoomOf, zoomView, type FrameId } from './photo';
 import type { CanvasRoom } from './room';
 import { SHAPES, shapePath } from './shapes';
-import { ColorButton, Range, Sep, Tb } from './Toolbar';
-import { uid, type Camera, type CanvasNode, type DeckStyle, type ImageLook, type MosaicItem, type NodeMosaic } from './types';
+import { ColorButton, ColorPanel, Range, Sep, Tb } from './Toolbar';
+import { uid, type Camera, type CanvasNode, type DeckStyle, type ImageLook, type MosaicItem, type NodeMosaic, type VectorArt } from './types';
 import { PopButton, useCanvasHost } from './ui';
 
 export interface Framing { id: string; cell?: number }
+const artUrl = (art?: VectorArt) => (art ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(artSvg({ x: 0, y: 0, w: art.w, h: art.h }, art, 'gh', true).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}` : '');
 export const sizeOf = (src: string) => new Promise<{ nw: number; nh: number }>(done => { const img = new Image(); img.onload = () => done({ nw: img.naturalWidth || 600, nh: img.naturalHeight || 400 }); img.onerror = () => done({ nw: 600, nh: 400 }); img.src = src; });
 const turn = (p: Point, deg = 0): Point => { const a = (deg * Math.PI) / 180; return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) }; };
 const follow = (move: (e: PointerEvent) => void, done: (cancelled: boolean) => void) => { const end = (e: Event) => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); done(e.type === 'pointercancel'); }; window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end); };
@@ -43,11 +49,12 @@ export const FramingLayer: React.FC<{ node: CanvasNode; cell?: number; camera: C
         el.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', key, true); window.addEventListener('pointerdown', out, true);
         return () => { el.removeEventListener('wheel', wheel); window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', out, true); };
     });
-    if (!box || !item.src) return null;
+    const art = !item.src ? look.art : undefined, source = item.src || artUrl(art);
+    if (!box || !source) return null;
     const W = box.w / view.w, H = box.h / view.h, ghost = { x: flip.x > 0 ? box.x - view.x * W : box.x + box.w - (1 - view.x) * W, y: flip.y > 0 ? box.y - view.y * H : box.y + box.h - (1 - view.y) * H, w: W, h: H }, zoom = zoomOf(view), low = zoomOf(maxView(full, box)), top = (node.y + node.h) * z + camera.y + 14;
     if (flip.x < 0) ghost.x = box.x + box.w - W * (1 - view.x); if (flip.y < 0) ghost.y = box.y + box.h - H * (1 - view.y);
     return <><div ref={root} className="lzp" style={shell(node, camera)} onDoubleClick={e => { e.stopPropagation(); settle(); onDone(); }}>
-        <div className="lzp-ghost" style={boxStyle(ghost, z)} onPointerDown={drag}><img src={item.src} alt="" draggable={false} style={{ transform: `scale(${flip.x},${flip.y})` }} />{([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, y]) => <i key={`${x}${y}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, cursor: x === y ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={scale} />)}</div>
+        <div className="lzp-ghost" style={boxStyle(ghost, z)} onPointerDown={drag}><img src={source} alt="" draggable={false} style={{ transform: `scale(${flip.x},${flip.y})` }} />{([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, y]) => <i key={`${x}${y}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, cursor: x === y ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={scale} />)}</div>
         <div className="lzp-box" style={boxStyle(box, z)}><s /><s /><s /><s /></div></div>
         <div ref={bar} className="lzp-bar" style={{ left: Math.max(190, Math.min(size.w - 190, (node.x + box.x + box.w / 2) * z + camera.x)), top: Math.max(8, Math.min(size.h - 54, top)) }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
             <Tb icon={Minus} label="Afastar" onClick={() => soft(zoomView(view, 1 / 1.15))} /><input type="range" aria-label="Aproximação da foto" min={0} max={1} step={0.002} value={Math.min(1, Math.log(zoom / low) / Math.log(8))} onChange={e => soft(zoomView(view, (low * 8 ** Number(e.target.value)) / zoom))} /><Tb icon={Plus} label="Aproximar" onClick={() => soft(zoomView(view, 1.15))} />
@@ -75,11 +82,21 @@ export const LayoutGridPicker: React.FC<{ items: MosaicItem[]; count: number; cu
 };
 const CELL_MASKS: [string | undefined, string][] = [[undefined, 'Retângulo'], ['ellipse', 'Círculo'], ['squircle', 'Superelipse'], ['hexagon', 'Hexágono'], ['archRound', 'Arco'], ['twoCorners', 'Dois cantos'], ['scallop', 'Rendado'], ['torn', 'Papel rasgado']];
 const Mask: React.FC<{ id?: string }> = ({ id }) => <svg viewBox="-2 -2 36 36">{id === 'ellipse' ? <circle cx="16" cy="16" r="16" /> : id ? <path d={shapePath(id, 32, 32)} /> : <rect y="4" width="32" height="24" rx="2" />}</svg>;
+/** Acompanha o produto enquanto a caixa está aberta. */
+const PrintPop: React.FC<{ id: string }> = ({ id }) => { const node = useEditor()?.data.nodes.find(n => n.id === id); return node ? <div className="pad lzmk-pop"><PrintControls node={node} /></div> : null; };
 export const PhotoBar: React.FC<{ a: PhotoActions }> = ({ a }) => {
     const { node, nodes, style, brand, used } = a, photos = nodes.filter(n => n.kind === 'image' && n.src), palette = { style, brand, used };
     if (nodes.length > 1 && photos.length > 1) return <><Tb icon={LayoutDashboard} label="Juntar as fotos escolhidas num mosaico" text={`Mosaico de ${photos.length}`} onClick={a.make} /><Tb icon={Frame} label="Molduras e recortes" text="Molduras" onClick={a.panel} /><Sep /></>;
     if (!node) return null;
-    if (node.kind === 'image') return <>{node.src ? <Tb icon={Move} label="Enquadrar a foto (dois cliques)" text="Enquadrar" onClick={a.frame} /> : <Tb icon={ImageUp} label="Escolher a foto" text="Escolher foto" onClick={a.fill} />}<Tb icon={Frame} label="Molduras e recortes" text="Moldura" onClick={a.panel} />{node.img?.frame && <ColorButton label="Cor da moldura" value={node.img.frameColor} {...palette} onPick={frameColor => a.patch({ img: { ...node.img, frameColor } })} />}<Sep /></>;
+    if (node.kind === 'image') {
+        const look = node.img || {}, art = !node.src ? look.art : undefined, mock = mockupOf(look.frame), set = (img: Partial<ImageLook>) => a.patch({ img: { ...node.img, ...img } });
+        return <>{node.src && mock ? null : node.src ? <Tb icon={Crop} label="Cortar e enquadrar (dois cliques)" text="Cortar" onClick={a.frame} /> : <Tb icon={ImageUp} label={art ? 'Trocar o desenho por uma imagem sua' : 'Escolher a foto'} text={art ? 'Substituir' : 'Escolher foto'} onClick={a.fill} />}
+            {art && artColors(art).slice(0, 5).map((color, i) => <ColorButton key={i} label={`Cor ${i + 1} do desenho`} value={color} {...palette} onPick={to => isHex(to) && set({ art: recolorArt(art, { [color]: to.toLowerCase() }) })} />)}
+            {art && Boolean(look.nw) && <Tb icon={Crop} label="Cortar o desenho" onClick={a.frame} />}
+            {mock ? <>{node.src && <Tb icon={Move} label="Arrastar, aumentar e girar as imagens no produto (dois cliques)" text="Ajustar" onClick={a.frame} />}<PopButton label="Imagens do produto: várias, tamanho, lugar e repetição" className="tb wide" content={() => <PrintPop id={node.id} />}><Shirt size={17} /><span>Imagens</span></PopButton></> : <Tb icon={Frame} label="Molduras e recortes" text="Moldura" onClick={a.panel} />}{look.frame && <ColorButton label={mock ? 'Cor do produto' : 'Cor da moldura'} value={look.frameColor} {...palette} onPick={frameColor => set({ frameColor })} />}
+            {!look.frame && <PopButton label="Contorno" className={`tb${look.border ? ' on' : ''}`} content={() => <div className="pad" style={{ width: 260 }}><Range label="Espessura do contorno" value={look.border || 0} min={0} max={40} onChange={border => set({ border: border || undefined, borderColor: look.borderColor || style.accent })} />{Boolean(look.border) && <ColorPanel value={look.borderColor} {...palette} onPick={borderColor => set({ borderColor })} />}</div>}><RectangleHorizontal size={17} strokeWidth={2.6} /></PopButton>}
+            {!look.frame && !look.mask && !look.word && <PopButton label="Cantos arredondados" className={`tb${look.radius ? ' on' : ''}`} content={() => <div className="pad" style={{ width: 230 }}><Range label="Cantos" value={Math.round(look.radius || 0)} min={0} max={Math.round(Math.min(node.w, node.h) / 2)} onChange={radius => set({ radius: radius || undefined })} /></div>}><Spline size={17} /></PopButton>}<Sep /></>;
+    }
     if (node.kind === 'qr') return <><Tb icon={Grid2x2} label="Editar conteúdo e estilo do QR Code" text="Editar QR Code" onClick={a.qr} /><Sep /></>;
     if (node.kind !== 'mosaic' || !node.mosaic) return null;
     const m = node.mosaic;
@@ -91,7 +108,7 @@ export const PhotoBar: React.FC<{ a: PhotoActions }> = ({ a }) => {
 export const PhotoQuick: React.FC<{ a: PhotoActions }> = ({ a }) => {
     const { node, nodes, cell } = a, m = node?.mosaic;
     return <>{nodes.length > 1 && nodes.filter(n => n.kind === 'image' && n.src).length > 1 && <Tb icon={LayoutDashboard} label="Criar mosaico" onClick={a.make} />}
-        {node?.kind === 'image' && (node.src ? <Tb icon={Move} label="Enquadrar a foto" onClick={a.frame} /> : <Tb icon={ImageUp} label="Escolher a foto" onClick={a.fill} />)}{node?.kind === 'image' && <Tb icon={Frame} label="Moldura" onClick={a.panel} />}
+        {node?.kind === 'image' && (node.src ? <Tb icon={mockupOf(node.img?.frame) ? Move : Crop} label={mockupOf(node.img?.frame) ? 'Ajustar as imagens no produto' : 'Cortar e enquadrar'} onClick={a.frame} /> : <Tb icon={ImageUp} label={node.img?.art ? 'Substituir por uma imagem' : 'Escolher a foto'} onClick={a.fill} />)}{node?.kind === 'image' && !mockupOf(node.img?.frame) && <Tb icon={Frame} label="Moldura" onClick={a.panel} />}
         {m && cell !== null && <>{m.items[cell]?.src && <Tb icon={Move} label="Enquadrar a foto" onClick={a.frame} />}<Tb icon={ImageUp} label="Escolher a foto desta parte" onClick={a.fill} />{m.items.length > 1 && <Tb icon={Minus} label="Tirar esta parte" onClick={() => a.mosaic(x => dropCell(x, cell))} />}</>}
         {node?.kind === 'qr' && <Tb icon={Grid2x2} label="Editar QR Code" onClick={a.qr} />}</>;
 };
@@ -102,7 +119,7 @@ export const PhotoPanel: React.FC<{ sel: Set<string>; startTab?: 'frames' | 'mos
     const ed = useEditor(), host = useCanvasHost(), [tab, setTab] = useState(startTab), [word, setWord] = useState(''), [picks, setPicks] = useState<{ src: string; nw?: number; nh?: number }[]>([]), [count, setCount] = useState(4), [busy, setBusy] = useState(0);
     useEffect(() => setTab(startTab), [startTab]);
     const chosen = ed.data.nodes.filter(n => sel.has(n.id) && n.kind === 'image' && !n.locked), wordNow = word.trim() || String(new Date().getFullYear());
-    const all = useMemo(() => [...new Set([...imagesOf(ed.data.nodes).filter(src => !src.includes('ytimg')), ...ed.team.brands.flatMap(b => [...b.logos, ...(b.images || [])])])], [ed.data.nodes, ed.team.brands]);
+    const all = useMemo(() => [...new Set([...imagesOf(ed.data.nodes).filter(src => !src.includes('ytimg') && !src.startsWith('/mockups/')), ...ed.team.brands.flatMap(b => [...b.logos, ...(b.images || [])])])], [ed.data.nodes, ed.team.brands]);
     /** Vale para as fotos escolhidas; sem nenhuma, entra uma moldura vazia. */
     const use = async (patch: Partial<ImageLook>, w: number, h: number, font?: string) => {
         const clean = { frame: undefined, frameColor: undefined, mask: undefined, word: undefined, radius: undefined, ...patch };
@@ -114,8 +131,9 @@ export const PhotoPanel: React.FC<{ sel: Set<string>; startTab?: 'frames' | 'mos
     const addFiles = () => { const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; input.multiple = true; input.onchange = async () => { const files = [...(input.files || [])].filter(f => f.type.startsWith('image/')).slice(0, MAX_MOSAIC - picks.length); setBusy(files.length); try { for (const file of files) { const url = URL.createObjectURL(file), size = await sizeOf(url), src = await host.upload(file); URL.revokeObjectURL(url); if (src) setPicks(prev => (prev.length < MAX_MOSAIC ? [...prev, { src, ...size }] : prev)); setBusy(n => n - 1); } } finally { setBusy(0); } }; input.click(); };
     const toggle = async (src: string) => { if (picks.some(p => p.src === src)) { setPicks(picks.filter(p => p.src !== src)); return; } if (picks.length >= MAX_MOSAIC) { host.toast('info', `O mosaico aceita até ${MAX_MOSAIC} fotos`); return; } const size = await sizeOf(src); setPicks(prev => (prev.some(p => p.src === src) ? prev : [...prev, { src, ...size }])); };
     const items: MosaicItem[] = picks.map(({ src, nw, nh }) => ({ src, img: { nw, nh } })), total = picks.length || count;
+    const shelves = useMemo(() => (tab !== 'mosaic' ? [] : COLLAGES.map(c => { let i = 0; return { ...c, svg: sceneSvg({ nodes: collageNodes(c.id, ed.style, () => `cl${c.id}${i++}`, picks, ed.frame?.color), edges: [] }, { x: 0, y: 0, w: COLLAGE_W, h: COLLAGE_H }, {}) }; })), [tab, picks, ed.style, ed.frame?.color]);
     const place = (tree: NodeMosaic['tree'], ratio?: number) => { const w = Math.min(960, ratio ? 560 * ratio : 900); ed.insert([{ id: uid('n'), kind: 'mosaic', x: 0, y: 0, w, h: ratio ? w / ratio : 540, color: 'transparent', mosaic: { tree, gap: 12, radius: 10, items: Array.from({ length: countOf(tree) }, (_, i) => items[i] || {}) } }]); setPicks([]); };
-    return <><div className="seg sm">{([['frames', 'Molduras'], ['mosaic', 'Mosaicos']] as const).map(([id, label]) => <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
+    return <><div className="seg sm">{([['frames', 'Molduras'], ['mosaic', 'Colagens']] as const).map(([id, label]) => <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
         {tab === 'frames' ? <><p className="muted small">{chosen.length ? `Aplica em ${chosen.length === 1 ? 'na foto escolhida' : `${chosen.length} fotos escolhidas`}.`.replace('em na', 'na') : 'Clique para incluir e depois arraste uma foto para dentro.'}</p>
             {chosen.some(n => n.img?.frame || n.img?.mask || n.img?.word) && <button type="button" className="btn ghost sm block" onClick={() => void use({}, 1, 1)}><Trash2 size={14} />Tirar a moldura</button>}
             {(['Fotografia', 'Telas', 'Destaque'] as const).map(group => <React.Fragment key={group}><p className="section-label">{group}</p><div className="lz-cards lzp-frames">{FRAMES.filter(f => f.group === group).map(f => { const color = f.tint || ed.style.accent, k = 110 / Math.max(f.w, f.h), svg = nodeSvg({ id: f.id, kind: 'image', x: 0, y: 0, w: f.w * k, h: f.h * k, color: '#fff', src: chosen.length === 1 ? chosen[0].src : undefined, img: { ...(chosen.length === 1 ? { nw: chosen[0].img?.nw, nh: chosen[0].img?.nh } : {}), frame: f.id as FrameId, frameColor: color } }, { scope: 'fr' }); return <button key={f.id} type="button" onClick={() => void use({ frame: f.id, frameColor: color }, f.w, f.h)}><span className="lz-prev"><svg viewBox={`-4 -4 ${f.w * k + 8} ${f.h * k + 8}`} dangerouslySetInnerHTML={{ __html: svg }} /></span><small>{f.label}</small></button>; })}</div></React.Fragment>)}
@@ -124,5 +142,6 @@ export const PhotoPanel: React.FC<{ sel: Set<string>; startTab?: 'frames' | 'mos
             : <><button type="button" className="btn primary block" disabled={busy > 0} onClick={addFiles}>{busy ? <Loader2 size={16} className="animate-spin" /> : <ImageUp size={16} />}{busy ? `Enviando ${busy}…` : 'Enviar várias fotos'}</button>
                 {all.length > 0 && <><p className="section-label">Ou escolha as desta apresentação</p><div className="lz-photos">{[...new Set([...picks.map(p => p.src), ...all])].map(src => { const at = picks.findIndex(p => p.src === src); return <button key={src} type="button" className={at >= 0 ? 'on' : ''} aria-pressed={at >= 0} aria-label={at >= 0 ? `Foto ${at + 1} do mosaico` : 'Escolher esta foto'} onClick={() => void toggle(src)}><img src={src} alt="" loading="lazy" />{at >= 0 && <b>{at + 1}</b>}</button>; })}</div></>}
                 {!picks.length && <div className="row"><span className="grow small">Partes vazias</span><button type="button" className="icon-btn sm" aria-label="Menos partes" disabled={count < 3} onClick={() => setCount(count - 1)}><Minus size={14} /></button><b>{count}</b><button type="button" className="icon-btn sm" aria-label="Mais partes" disabled={count >= MAX_MOSAIC} onClick={() => setCount(count + 1)}><Plus size={14} /></button></div>}
+                <p className="section-label">Colagens prontas</p><div className="lz-cards">{shelves.map(c => <button key={c.id} type="button" title={`Até ${c.photos} fotos`} onClick={() => { ed.insert(collageNodes(c.id, ed.style, () => uid('n'), picks, ed.frame?.color)); setPicks([]); }}><span className="lz-prev"><svg viewBox={`0 0 ${COLLAGE_W} ${COLLAGE_H}`} style={{ background: ed.frame?.color || ed.style.bg }} dangerouslySetInnerHTML={{ __html: c.svg }} /></span><small>{c.label}</small></button>)}</div>
                 <p className="section-label">{picks.length ? `Composições para ${picks.length} ${picks.length === 1 ? 'foto' : 'fotos'}` : 'Composições'}</p><LayoutGridPicker items={items} count={total} onPick={place} /></>}</>;
 };

@@ -3,7 +3,7 @@
  * A chamada sai do computador direto para o provedor, com a chave da pessoa. Não há servidor no meio nem limite de uso.
  */
 import Anthropic from '@anthropic-ai/sdk';
-import type { AiModel, AiProvider, AiRequest } from '../shared/bridge';
+import type { AiModel, AiProvider, AiRequest, VoiceRequest } from '../shared/bridge';
 
 export interface Target { provider: AiProvider; model: string; baseUrl: string; key: string }
 /** `local`: roda no computador e dispensa chave. */
@@ -20,7 +20,7 @@ export const PROVIDERS: Record<AiProvider, { baseUrl: string; model: string; loc
     custom: { baseUrl: '', model: '', local: true },
 };
 const MINUTES = 60_000, LONG = 10 * MINUTES;
-class AiError extends Error {}
+class AiError extends Error { name = 'AiError'; }
 const root = (t: Pick<Target, 'baseUrl'>) => t.baseUrl.replace(/\/+$/, '');
 
 export function explain(status: number, body: string, local = false): string {
@@ -118,3 +118,29 @@ export async function listModels(t: Omit<Target, 'model'>): Promise<AiModel[]> {
     return (data.data || []).map((m: any) => ({ id: String(m.id), label: String(m.name || m.id) })).filter((m: AiModel) => !/embed|whisper|tts|dall-e|audio|moderation|realtime|transcribe/i.test(m.id)).sort((a: AiModel, b: AiModel) => a.label.localeCompare(b.label));
 }
 export const probe = (t: Target) => invoke(t, { contents: [{ role: 'user', parts: [{ text: 'Responda apenas: ok' }] }], generationConfig: { maxOutputTokens: 2000 } });
+
+// ---------------------------------------------------------------- voz
+const MAX_VOICE = 1500, SAMPLE = 'Olá! Esta é a minha voz. Posso narrar a sua apresentação com calma e clareza.';
+/** O serviço devolve o som puro: sem este começo, nenhum tocador reconhece o arquivo. */
+export const pcmToWav = (pcm: Buffer, rate: number): Buffer => {
+    const head = Buffer.alloc(44); head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+    head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40); return Buffer.concat([head, pcm]);
+};
+const trial = (id: string) => /preview|exp/i.test(id) ? 1 : 0, version = (id: string) => Number(/(\d+(?:\.\d+)?)/.exec(id)?.[1] || 0);
+/** Lê o texto em voz alta. Só o Google Gemini oferece estas vozes, seja qual for o serviço escolhido para o resto. */
+export async function speak(t: Omit<Target, 'model'>, r: VoiceRequest): Promise<{ audio: string; mimeType: string }> {
+    const text = r.sample ? SAMPLE : String(r.text || '').trim();
+    if (!t.key) throw new AiError('A voz por IA usa o Google Gemini. Em Configurações › Inteligência artificial, escolha Google Gemini e guarde a sua chave; depois pode voltar ao serviço que preferir.');
+    if (!text) throw new AiError('Escreva o texto da narração.');
+    if (text.length > MAX_VOICE) throw new AiError(`A narração aceita até ${MAX_VOICE} caracteres por vez.`);
+    if (!/^[A-Z][a-z]{2,20}$/.test(r.voice)) throw new AiError('Voz desconhecida.');
+    const headers = { 'x-goog-api-key': t.key }, listed = await fetch(`${root(t)}/models?pageSize=1000`, { headers, signal: AbortSignal.timeout(20_000) }).then(x => (x.ok ? x.json() : null), () => null) as { models?: { name: string }[] } | null;
+    const model = (listed?.models || []).map(m => m.name.replace(/^models\//, '')).filter(id => /^gemini-.*tts/i.test(id)).sort((a, b) => trial(a) - trial(b) || Number(!/flash/i.test(a)) - Number(!/flash/i.test(b)) || version(b) - version(a))[0] || 'gemini-2.5-flash-preview-tts';
+    const manner = r.sample ? '' : String(r.manner || '').slice(0, 200);
+    const out = await post(`${root(t)}/models/${encodeURIComponent(model)}:generateContent`, headers, { contents: [{ role: 'user', parts: [{ text: `Leia no idioma do texto; se for português, com sotaque brasileiro${manner ? `, ${manner}` : ''}:\n\n${text}` }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: r.voice } } } } }, false, AbortSignal.timeout(3 * MINUTES));
+    if (!out.ok) throw new AiError(explain(out.status, out.text));
+    const sounds = (JSON.parse(out.text).candidates?.[0]?.content?.parts || []).filter((p: any) => p.inlineData?.data);
+    if (!sounds.length) throw new AiError('A IA não devolveu a narração. Tente de novo ou mude o texto.');
+    const type = String(sounds[0].inlineData.mimeType || ''), raw = Buffer.concat(sounds.map((p: any) => Buffer.from(p.inlineData.data, 'base64')));
+    return /wav|mpeg|mp3|ogg/i.test(type) ? { audio: raw.toString('base64'), mimeType: type } : { audio: pcmToWav(raw, Number(/rate=(\d+)/.exec(type)?.[1]) || 24000).toString('base64'), mimeType: 'audio/wav' };
+}

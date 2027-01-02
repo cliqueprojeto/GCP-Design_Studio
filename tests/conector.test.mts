@@ -11,12 +11,13 @@ import '../src/main/mcp/contents';
 import '../src/main/mcp/decks';
 import { buildSync } from 'esbuild';
 import { catalog, startServer } from '../src/main/mcp/server';
+import { saveMedia } from '../src/main/media';
 import { linuxPackaging, newer, pickFile } from '../src/main/update-target';
 // @ts-ignore: script em JavaScript
 import { expected, manifest } from '../scripts/manifesto.mjs';
 
-const root = mkdtempSync(join(tmpdir(), 'gcpds-mcp-')), store = new Store(root), opened: string[] = [];
-const desk: Desk = { store, room: { read: async () => null, commit: async () => { throw new Error('fechada'); }, render: async () => '' }, open: id => { opened.push(id); }, name: () => 'Pessoa' };
+const root = mkdtempSync(join(tmpdir(), 'gcpds-mcp-')), store = new Store(root), opened: string[] = [], saved = new Map<string, Uint8Array>(), spoken: string[] = [];
+const desk: Desk = { store, room: { read: async () => null, commit: async () => { throw new Error('fechada'); }, render: async () => '' }, files: { save: async (path, bytes) => { saved.set(path, bytes); return saveMedia(join(root, 'midias'), path, bytes); } }, speak: async (text, voice) => { spoken.push(`${voice}: ${text}`); if (/falhe/.test(text)) throw Object.assign(new Error('Cota do Gemini esgotada.'), { name: 'AiError' }); const wav = Buffer.alloc(44 + 48000); wav.write('RIFF'); wav.writeUInt32LE(48000, 28); return { audio: wav.toString('base64'), mimeType: 'audio/wav' }; }, open: id => { opened.push(id); }, name: () => 'Pessoa' };
 const { port, server } = await startServer(desk, { version: '1.0.0', token: 'segredo', port: 0 }); after(() => { server.close(); store.close(); rmSync(root, { recursive: true, force: true }); });
 const send = (body: object, headers: Record<string, string> = {}) => new Promise<{ status: number; body: any }>((resolve, reject) => { const r = request({ host: '127.0.0.1', port, method: 'POST', headers: { authorization: 'Bearer segredo', ...headers } }, res => { let raw = ''; res.on('data', d => { raw += d; }); res.on('end', () => resolve({ status: res.statusCode!, body: raw ? JSON.parse(raw) : null })); }); r.on('error', reject); r.end(JSON.stringify(body)); });
 let n = 0; const rpc = async (method: string, params: object = {}) => (await send({ jsonrpc: '2.0', id: ++n, method, params })).body.result; const call = async (name: string, args: object = {}) => { const r = await rpc('tools/call', { name, arguments: args }); return { error: Boolean(r.isError), data: JSON.parse(r.content.at(-1).text) }; };
@@ -76,4 +77,25 @@ test('instalar.sh: instala, atualiza e remove', { skip: process.platform === 'wi
     assert.equal(readFileSync(join(app, 'gcp-design-studio'), 'utf8'), 'v2'); assert.ok(!existsSync(join(app, 'velho')));
     assert.match(readFileSync(join(raiz, 'usr/share/applications/gcp-design-studio.desktop'), 'utf8'), /MimeType=application\/vnd\.gcp\.design;/);
     assert.equal(run('--remover').status, 0); assert.ok(!existsSync(app)); assert.ok(!existsSync(join(raiz, 'usr/share/applications/gcp-design-studio.desktop'))); rmSync(root, { recursive: true, force: true });
+});
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+test('conector: imagem do computador, mockup e foto na apresentação', async () => {
+    const file = join(root, 'Minha foto.png'), fake = join(root, 'segredo.png'); writeFileSync(file, PNG); writeFileSync(fake, 'senha=123');
+    const sent = await call('apresentacao_imagem_enviar', { nome: 'Logo azul', arquivo: file }); assert.ok(!sent.error, JSON.stringify(sent.data)); assert.match(sent.data.endereco, /^gcpds:\/\/app\/media\/apresentacoes\/imagens\/.*_1x1\.png$/);
+    assert.equal((await call('apresentacao_imagem_enviar', { nome: 'x', arquivo: fake })).data.erro, 'formato_divergente'); assert.equal((await call('apresentacao_imagem_enviar', { nome: 'x', arquivo: 'foto.png' })).data.erro, 'caminho_invalido'); assert.equal((await call('apresentacao_imagem_enviar', { nome: 'x' })).data.erro, 'escolha_um');
+    for (const url of ['http://exemplo.com/a.png', 'https://127.0.0.1/a.png', 'https://192.168.0.1/a.png', 'https://[::1]/a.png', 'https://[::ffff:10.0.0.1]/a.png', 'https://localhost/a.png']) assert.equal((await call('apresentacao_imagem_enviar', { nome: 'x', url })).data.erro, 'imagem_indisponivel', url);
+    const guide = (await call('apresentacao_guia_consultar', { assunto: 'mockups' })).data; assert.match(JSON.stringify(guide), /camiseta/i); assert.match((await call('apresentacao_guia_consultar', { assunto: 'operacoes' })).data.operacoes, /"op":"mockup"/);
+    const made = await call('apresentacao_criar', { titulo: 'Loja', slides: [{ layout: 'cover', title: 'Loja' }], operacoes: [{ op: 'mockup', slide: 1, produto: 'tshirt', imagens: [sent.data.endereco] }, { op: 'foto', slide: 1, imagem: 'https://exemplo.com/fora.png' }] });
+    assert.ok(!made.error, JSON.stringify(made.data)); assert.equal(made.data.operacoes_aplicadas, 1, JSON.stringify(made.data)); assert.equal(made.data.recusadas.length, 1); assert.ok(store.get('workspace_docs', made.data.id)!.canvas.includes(sent.data.endereco));
+});
+test('conector: música, efeito e narração ficam na apresentação', async () => {
+    const { data: made } = await call('apresentacao_criar', { titulo: 'Com som', slides: [{ layout: 'cover', title: 'A' }, { layout: 'bullets', title: 'B', items: ['x'] }] }), now = () => JSON.parse(store.get('workspace_docs', made.id)!.canvas);
+    const fx = await call('apresentacao_som_criar', { id: made.id, tipo: 'efeito', usar: 'slide', slide: 2, receita: { nome: 'Sino', sobre: 'Sino curto', segundos: 1, camadas: [{ tipo: 'tom', onda: 'seno', inicio: 0, duracao: 0.8, de: 600, ate: 900, volume: 0.5 }] } }); assert.ok(!fx.error, JSON.stringify(fx.data)); assert.equal(now().nodes.filter((n: any) => n.kind === 'frame')[1].sound.src, fx.data.endereco); assert.ok(saved.size > 0);
+    assert.equal((await call('apresentacao_som_criar', { id: made.id, tipo: 'efeito', receita: { nada: 1 } })).data.erro, 'receita_invalida');
+    const talk = await call('apresentacao_narrar', { id: made.id, falas: [{ slide: 1, texto: 'Olá a todos.' }, { slide: 2, texto: 'falhe agora' }] }); assert.ok(!talk.error, JSON.stringify(talk.data)); assert.deepEqual(talk.data.narrados, [{ slide: 1, segundos: 1 }]); assert.match(talk.data.nao_narrados[0].motivo, /Cota do Gemini/); assert.equal(now().nodes.find((n: any) => n.kind === 'frame').voice.text, 'Olá a todos.'); assert.deepEqual(spoken, ['Kore: Olá a todos.', 'Kore: falhe agora']);
+    assert.equal((await call('apresentacao_narrar', { id: made.id, falas: [{ slide: 9, texto: 'x' }] })).data.erro, 'slide_invalido'); assert.ok(JSON.stringify((await call('apresentacao_consultar', { id: made.id })).data.audio).includes('Sino'));
+});
+test('conector: mostra a pasta pelo nome', async () => {
+    store.write([{ type: 'set', col: 'workspace_docs', id: 'pastas_local', data: { isDeckLibrary: true, folders: { 'pasta-abc': { name: 'Clientes', color: '#fff', icon: 'Folder' } } } }]); const { data: made } = await call('apresentacao_criar', { titulo: 'Na pasta', slides: [{ layout: 'cover', title: 'A' }] }); store.write([{ type: 'update', col: 'workspace_docs', id: made.id, data: { folder: 'pasta-abc' } }]);
+    assert.equal((await call('apresentacao_consultar', { id: made.id })).data.pasta, 'Clientes');
 });

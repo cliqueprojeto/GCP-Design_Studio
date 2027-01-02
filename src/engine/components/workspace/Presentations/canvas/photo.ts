@@ -1,5 +1,6 @@
 /** Fotos: enquadramento dentro da moldura, molduras com desenho próprio e mosaicos. Sem React nem navegador. */
-import type { Point, Rect } from './geometry';
+import { frameAt, type Point, type Rect } from './geometry';
+import { mockupArt, mockupOf, type MockupId } from './mockups';
 import type { CanvasNode, ImageLook, MosaicItem, MosaicSplit, NodeMosaic } from './types';
 
 interface Size { w: number; h: number }
@@ -31,11 +32,13 @@ export const stretchView = (v: Rect, from: Size, to: Size, sx: number, sy: numbe
 
 // ---------------------------------------------------------------- molduras com desenho
 
-export type FrameId = 'polaroid' | 'phone' | 'laptop' | 'screen' | 'browser' | 'film' | 'gallery' | 'mat' | 'tape' | 'offset' | 'double' | 'corners' | 'neon' | 'stamp';
-export const FRAMES: { id: FrameId; label: string; group: 'Fotografia' | 'Telas' | 'Destaque'; w: number; h: number; /** Cor inicial; sem ela, a de destaque do estilo. */ tint?: string }[] = [
+export type DrawnFrame = 'clip' | 'stack' | 'album' | 'post' | 'ring' | 'float' | 'polaroid' | 'phone' | 'laptop' | 'screen' | 'browser' | 'film' | 'gallery' | 'mat' | 'tape' | 'offset' | 'double' | 'corners' | 'neon' | 'stamp';
+export type FrameId = DrawnFrame | MockupId;
+export const FRAMES: { id: DrawnFrame; label: string; group: 'Fotografia' | 'Telas' | 'Destaque'; w: number; h: number; /** Cor inicial; sem ela, a de destaque do estilo. */ tint?: string }[] = [
     { id: 'polaroid', label: 'Polaroid', group: 'Fotografia', w: 340, h: 400, tint: '#ffffff' }, { id: 'tape', label: 'Fita adesiva', group: 'Fotografia', w: 420, h: 320, tint: '#ffffff' }, { id: 'film', label: 'Filme', group: 'Fotografia', w: 480, h: 320, tint: '#111318' }, { id: 'gallery', label: 'Quadro', group: 'Fotografia', w: 460, h: 360, tint: '#b08a3e' }, { id: 'mat', label: 'Exposição', group: 'Fotografia', w: 400, h: 460, tint: '#15171c' }, { id: 'stamp', label: 'Selo postal', group: 'Fotografia', w: 340, h: 420, tint: '#ffffff' },
-    { id: 'phone', label: 'Celular', group: 'Telas', w: 250, h: 510, tint: '#15171c' }, { id: 'laptop', label: 'Notebook', group: 'Telas', w: 620, h: 370, tint: '#20232b' }, { id: 'screen', label: 'Monitor', group: 'Telas', w: 560, h: 420, tint: '#20232b' }, { id: 'browser', label: 'Navegador', group: 'Telas', w: 600, h: 400, tint: '#e9ecf2' },
-    { id: 'offset', label: 'Fundo deslocado', group: 'Destaque', w: 440, h: 320 }, { id: 'double', label: 'Linha dupla', group: 'Destaque', w: 440, h: 320 }, { id: 'corners', label: 'Cantoneiras', group: 'Destaque', w: 440, h: 320 }, { id: 'neon', label: 'Neon', group: 'Destaque', w: 440, h: 320 },
+    { id: 'clip', label: 'Pregador', group: 'Fotografia', w: 320, h: 420, tint: '#ffffff' }, { id: 'stack', label: 'Pilha de fotos', group: 'Fotografia', w: 440, h: 360, tint: '#ffffff' }, { id: 'album', label: 'Álbum', group: 'Fotografia', w: 440, h: 330, tint: '#8a6b45' },
+    { id: 'phone', label: 'Celular', group: 'Telas', w: 250, h: 510, tint: '#15171c' }, { id: 'laptop', label: 'Notebook', group: 'Telas', w: 620, h: 370, tint: '#20232b' }, { id: 'screen', label: 'Monitor', group: 'Telas', w: 560, h: 420, tint: '#20232b' }, { id: 'browser', label: 'Navegador', group: 'Telas', w: 600, h: 400, tint: '#e9ecf2' }, { id: 'post', label: 'Publicação', group: 'Telas', w: 360, h: 520, tint: '#ffffff' },
+    { id: 'offset', label: 'Fundo deslocado', group: 'Destaque', w: 440, h: 320 }, { id: 'double', label: 'Linha dupla', group: 'Destaque', w: 440, h: 320 }, { id: 'corners', label: 'Cantoneiras', group: 'Destaque', w: 440, h: 320 }, { id: 'neon', label: 'Neon', group: 'Destaque', w: 440, h: 320 }, { id: 'ring', label: 'Anel', group: 'Destaque', w: 340, h: 340 }, { id: 'float', label: 'Cartão flutuante', group: 'Destaque', w: 440, h: 320, tint: '#ffffff' },
 ];
 const n2 = (v: number) => Math.round(v * 100) / 100;
 /** Onde a foto fica e o que é desenhado atrás e na frente dela. */
@@ -57,11 +60,17 @@ export const frameArt = (id: FrameId, w: number, h: number, tint: string, key: s
         case 'double': { const d = m * 0.05; return out(pad(d * 1.5), 0, rect(1.5, 1.5, w - 3, h - 3, 0, `fill="none" stroke="${tint}" stroke-width="3"`) + rect(d * 0.75, d * 0.75, w - d * 1.5, h - d * 1.5, 0, `fill="none" stroke="${tint}" stroke-width="1.5"`)); }
         case 'corners': { const d = m * 0.045, s = m * 0.2, a = 2.5; return out(pad(d * 1.2), 0, '', `<path d="M${a} ${n2(s)}V${a}H${n2(s)}M${n2(w - s)} ${a}H${n2(w - a)}V${n2(s)}M${n2(w - a)} ${n2(h - s)}V${n2(h - a)}H${n2(w - s)}M${n2(s)} ${n2(h - a)}H${a}V${n2(h - s)}" fill="none" stroke="${tint}" stroke-width="5"/>`); }
         case 'neon': { const d = m * 0.03, r = m * 0.05; return out(pad(d * 1.6), r * 0.7, `<filter id="${key}w" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${n2(m * 0.03)}"/></filter>` + rect(d / 2, d / 2, w - d, h - d, r, `fill="none" stroke="${tint}" stroke-width="${n2(d * 1.4)}" filter="url(#${key}w)"`) + rect(d / 2, d / 2, w - d, h - d, r, `fill="none" stroke="${tint}" stroke-width="${n2(d * 0.7)}"`) + rect(d / 2, d / 2, w - d, h - d, r, 'fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.5"')); }
-        default: return out({ x: 0, y: 0, w, h }, 0, '');
+        case 'clip': { const t = m * 0.05, top = m * 0.13, cw = m * 0.07, ch = m * 0.2; return out({ x: t, y: top + t, w: w - t * 2, h: h - top - t * 3.4 }, 1, rect(2, top + 4, w - 2, h - top - 4, 2, 'fill="#0f172a" fill-opacity=".16"') + rect(0, top, w - 2, h - top - 4, 2, `fill="${tint}"`) + rect(0.5, top + 0.5, w - 3, h - top - 5, 2, hair), rect(w / 2 - cw / 2, 0, cw, ch, cw * 0.18, 'fill="#d9a968"') + rect(w / 2 - 1, 0, 2, ch, 0, 'fill="#7a5a2d" fill-opacity=".6"') + rect(w / 2 - cw * 0.6, ch * 0.42, cw * 1.2, cw * 0.3, 1, 'fill="#9aa3b2"')); }
+        case 'stack': { const t = m * 0.045, b = { x: m * 0.05, y: m * 0.05, w: w - m * 0.1, h: h - m * 0.1 }, sheet = (deg: number, fill: string) => `<g transform="rotate(${deg} ${n2(w / 2)} ${n2(h / 2)})">${rect(b.x, b.y, b.w, b.h, 2, `fill="${fill}"`)}${rect(b.x, b.y, b.w, b.h, 2, hair)}</g>`; return out({ x: b.x + t, y: b.y + t, w: b.w - t * 2, h: b.h - t * 2 }, 1, sheet(-4, '#e3e7ee') + sheet(3, '#eef1f5') + sheet(0, tint)); }
+        case 'album': { const d = m * 0.03, s = m * 0.15, corner = (x: number, y: number, a: number, b: number) => `<path d="M${n2(x)} ${n2(y)}H${n2(x + a * s)}L${n2(x)} ${n2(y + b * s)}Z" fill="${tint}"/><path d="M${n2(x + a * s * 0.16)} ${n2(y + b * s * 0.66)}L${n2(x + a * s * 0.66)} ${n2(y + b * s * 0.16)}" stroke="#fff" stroke-opacity=".3" stroke-width="1.5"/>`; return out(pad(d), 0, rect(d + 2, d + 3, w - d * 2, h - d * 2, 0, 'fill="#0f172a" fill-opacity=".18"'), corner(0, 0, 1, 1) + corner(w, 0, -1, 1) + corner(0, h, 1, -1) + corner(w, h, -1, -1)); }
+        case 'post': { const bar = m * 0.17, foot = m * 0.25, r = m * 0.045, y = h - foot, k = m / 360, icon = (x: number, d: string) => `<path transform="translate(${n2(x)} ${n2(y + foot * 0.16)}) scale(${n2(k * 1.15)})" d="${d}" fill="none" stroke="#1f2433" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; return out({ x: 0, y: bar, w, h: h - bar - foot }, 0, rect(0, 0, w, h, r, `fill="${tint}"`) + `<circle cx="${n2(bar * 0.56)}" cy="${n2(bar / 2)}" r="${n2(bar * 0.3)}" fill="#b9c0cd"/>` + rect(bar, bar * 0.3, w * 0.34, bar * 0.16, bar * 0.08, 'fill="#8a93a3"') + rect(bar, bar * 0.56, w * 0.22, bar * 0.13, bar * 0.06, 'fill="#c8ced8"') + [0, 1, 2].map(i => `<circle cx="${n2(w - bar * (0.35 + i * 0.16))}" cy="${n2(bar / 2)}" r="${n2(bar * 0.04)}" fill="#1f2433"/>`).join(''), icon(m * 0.045, 'M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7-10 13Z') + icon(m * 0.15, 'M21 12a9 9 0 0 1-13.500 7.800L3 21l1.300-4.300A9 9 0 1 1 21 12Z') + icon(m * 0.255, 'M22 3 11 14M22 3l-7 19-4-8-8-4Z') + rect(m * 0.05, y + foot * 0.6, w * 0.56, foot * 0.09, foot * 0.045, 'fill="#8a93a3"') + rect(m * 0.05, y + foot * 0.77, w * 0.38, foot * 0.08, foot * 0.04, 'fill="#c8ced8"') + rect(0.5, 0.5, w - 1, h - 1, r, hair)); }
+        case 'ring': { const d = m * 0.03; return out(pad(d * 2.2), m / 2, rect(d / 2, d / 2, w - d, h - d, m / 2, `fill="none" stroke="${tint}" stroke-width="${n2(d)}"`)); }
+        case 'float': { const d = m * 0.05; return out(pad(d * 1.7, d * 1.3, d * 1.7, d * 2.1), m * 0.035, [3, 2, 1].map(i => rect(d * (1 - i * 0.28), d * (1 - i * 0.18), w - d * (2 - i * 0.56), h - d * (1.8 - i * 0.5), m * 0.07, 'fill="#0f172a" fill-opacity=".05"')).join('') + rect(d, d * 0.6, w - d * 2, h - d * 2, m * 0.055, `fill="${tint}"`)); }
+        default: return mockupOf(id) ? mockupArt(id as MockupId, w, h, tint, key) : out({ x: 0, y: 0, w, h }, 0, '');
     }
 };
 /** Caixa em que a foto aparece, dentro do elemento. */
-export const photoBox = (n: Pick<CanvasNode, 'w' | 'h' | 'img'>): Rect => (n.img?.frame ? frameArt(n.img.frame, n.w, n.h, '#fff', '').inner : { x: 0, y: 0, w: n.w, h: n.h });
+export const photoBox = (n: Pick<CanvasNode, 'w' | 'h' | 'img'>): Rect => (n.img?.frame ? frameArt(n.img.frame, n.w, n.h, '#ffffff', '').inner : { x: 0, y: 0, w: n.w, h: n.h });
 
 // ---------------------------------------------------------------- mosaicos
 
@@ -130,12 +139,17 @@ export const swapCells = (m: NodeMosaic, a: number, b: number): NodeMosaic => ({
 export const localPoint = (n: CanvasNode, p: Point): Point => { const a = (-(n.rot || 0) * Math.PI) / 180, dx = p.x - n.x - n.w / 2, dy = p.y - n.y - n.h / 2; return { x: dx * Math.cos(a) - dy * Math.sin(a) + n.w / 2, y: dx * Math.sin(a) + dy * Math.cos(a) + n.h / 2 }; };
 const holds = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 export const cellOf = (n: CanvasNode, p: Point): number | null => { if (!n.mosaic) return null; const at = mosaicLayout(n.mosaic, n.w, n.h).cells.findIndex(c => holds(c, localPoint(n, p))); return at < 0 ? null : at; };
-/** Moldura ou parte de mosaico debaixo do ponto. `empty` limita às que ainda não têm foto. */
+/** Ocupa quase todo o slide: é fundo, e fundo só muda quando a pessoa pede. */
+export const isBackdrop = (nodes: CanvasNode[], n: CanvasNode, size: { w: number; h: number } = n): boolean => { const page = n.kind === 'frame' ? undefined : frameAt(nodes, n); return Boolean(page && size.w * size.h >= page.w * page.h * 0.6); };
+/** Elemento que pode entrar numa moldura ao ser arrastado: só a foto comum. Mockups, molduras e recortes continuam como são. */
+export const isLoosePhoto = (n?: CanvasNode) => Boolean(n && n.kind === 'image' && n.src && !n.img?.frame && !n.img?.mask && !n.img?.word);
+/** Moldura ou parte de mosaico debaixo do ponto. `empty` limita às que ainda não têm foto nem ilustração e não estão cobertas por outro elemento. */
 export const slotAt = (nodes: CanvasNode[], p: Point, empty: boolean, except?: string): { id: string; cell?: number } | null => {
     for (const n of [...nodes].reverse()) {
         if (n.id === except || n.locked || !holds({ x: 0, y: 0, w: n.w, h: n.h }, localPoint(n, p))) continue;
-        if (n.kind === 'image' && (!n.src || (!empty && (n.img?.frame || n.img?.mask)))) return { id: n.id };
-        if (n.kind === 'mosaic') { const cell = cellOf(n, p); if (cell !== null && (!empty || !n.mosaic!.items[cell]?.src)) return { id: n.id, cell }; }
+        if (n.kind === 'image' && !isBackdrop(nodes, n) && (empty ? !n.src && !n.img?.scene && !n.img?.art : !n.src || n.img?.frame || n.img?.mask)) return { id: n.id };
+        if (n.kind === 'mosaic') { const cell = cellOf(n, p); if (cell !== null && (!empty || !n.mosaic!.items[cell]?.src) && !isBackdrop(nodes, n, mosaicLayout(n.mosaic!, n.w, n.h).cells[cell])) return { id: n.id, cell }; }
+        if (empty && ['image', 'mosaic', 'table', 'chart', 'media', 'qr'].includes(n.kind)) return null;
     }
     return null;
 };

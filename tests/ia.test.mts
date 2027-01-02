@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
-import { invoke, listModels, onlyJson, ready, type Target } from '../src/main/ai';
+import { invoke, listModels, onlyJson, ready, speak, type Target } from '../src/main/ai';
 
 /** Provedor de mentira: cada teste diz o que ele responde. */
 let answer: (path: string, body: any, headers: any) => [number, any] = () => [500, {}]; const calls: { path: string; body: any; headers: any }[] = [];
@@ -33,3 +33,9 @@ test('erros viram explicação, sem mostrar a chave', async () => {
 test('modelo local dispensa chave; os outros não', () => { assert.equal(ready(target('ollama', 'llama', '')), null); assert.match(ready(target('gemini', 'x', ''))!, /chave/); assert.match(ready(target('openai', ''))!, /modelo/); });
 test('lista de modelos deixa só os de conversa', async () => { answer = () => [200, { data: [{ id: 'b-chat' }, { id: 'text-embedding-3' }, { id: 'a-chat' }, { id: 'whisper-1' }] }]; assert.deepEqual((await listModels(target('openai'))).map(m => m.id), ['a-chat', 'b-chat']); });
 test('JSON é achado no meio do texto', () => { assert.equal(onlyJson('Aqui: {"a":[1]} pronto'), '{"a":[1]}'); assert.equal(onlyJson('[1,2]'), '[1,2]'); });
+test('voz: escolhe o modelo de fala, devolve WAV e explica o que falta', async () => {
+    const t = { provider: 'gemini' as const, key: 'chave', baseUrl: base }; answer = path => (path.includes('/models?') ? [200, { models: [{ name: 'models/gemini-3-flash' }, { name: 'models/gemini-2.5-pro-preview-tts' }, { name: 'models/gemini-2.5-flash-preview-tts' }] }] : [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;rate=24000', data: Buffer.alloc(480).toString('base64') } }] } }] }]);
+    const out = await speak(t, { text: 'Olá', voice: 'Kore', manner: 'com calma' }), wav = Buffer.from(out.audio, 'base64'), c = calls.at(-1)!; assert.equal(out.mimeType, 'audio/wav'); assert.equal(wav.subarray(0, 4).toString(), 'RIFF'); assert.equal(wav.readUInt32LE(24), 24000); assert.equal(wav.length, 524);
+    assert.match(c.path, /gemini-2\.5-flash-preview-tts:generateContent/); assert.ok(!c.path.includes('chave')); assert.match(c.body.contents[0].parts[0].text, /com calma/); assert.equal(c.body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
+    await assert.rejects(speak({ ...t, key: '' }, { text: 'Olá', voice: 'Kore' }), /Google Gemini/); await assert.rejects(speak(t, { text: ' ', voice: 'Kore' }), /texto/); await assert.rejects(speak(t, { text: 'a', voice: '../x' }), /Voz/); answer = () => [200, {}]; await assert.rejects(speak(t, { text: 'Olá', voice: 'Kore' }), /não devolveu/);
+});

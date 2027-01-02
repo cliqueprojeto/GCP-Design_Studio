@@ -5,9 +5,10 @@ import type { Project, TeamMember } from '../../../../types';
 import { docsCollectionFor } from '../../Docs/page/privateDocs';
 import { deckRef, findDoc, MAX_SCENE_BYTES, newDeckId, type DeckDoc } from '../deckStore';
 import { canvasFields, canvasOf, EMPTY_SCENE } from './fields';
+import type { BrandAsset, BrandGroup, BrandPalette } from './brand';
 import type { PagePreview } from './draw';
-import { makeStyle } from './palette';
-import type { CanvasData, CanvasNode, DeckStyle } from './types';
+import { addCustomFonts } from './fonts';
+import type { CanvasData, CanvasNode, Clip, DeckFont, DeckStyle } from './types';
 
 const bytes = (value: string) => new Blob([value]).size;
 export const uploadTo = async (file: File, institutionId: string, folder: string) => uploadFile(file, `workspace_docs_media/${institutionId}/apresentacoes/${folder}/${Date.now()}_${file.name.replace(/[^\w.-]+/g, '_').slice(-60)}`);
@@ -41,21 +42,20 @@ export const pagePreviews = async (ids: string[], userId: string): Promise<Map<s
     return [id, { title: page?.title || '', lines: page ? lines : [{ text: 'Página indisponível para você.', kind: 'p' }] }] as [string, PagePreview];
 })));
 
-/** Estilo de uma marca: o gravado ou o que as cores e fontes dela sugerem. */
-export const brandStyle = (kit: BrandKit): DeckStyle => kit.style ? { ...kit.style, id: `marca-${kit.id}`, label: kit.name } : makeStyle(`marca-${kit.id}`, kit.name, kit.colors.length ? kit.colors : ['#4f46e5'], 'claro', [kit.head, kit.body]);
+export { brandStyle } from './brand';
 
 // ---------------------------------------------------------------- biblioteca e marcas
 
 export { canvasFields, canvasOf, canvasText, EMPTY_SCENE } from './fields';
 export interface LibraryItem { id: string; name: string; nodes: CanvasNode[]; edges: CanvasData['edges']; createdAt: string; by?: string }
-export interface BrandKit { id: string; name: string; colors: string[]; head: string; body: string; logos: string[]; /** Fotos e elementos gráficos da marca. */ images?: string[]; voice?: string; rules?: string; style?: DeckStyle }
-export interface Library { items: LibraryItem[]; brands: BrandKit[]; fonts: { family: string; url: string }[]; /** Kit usado nas apresentações novas. */ brandId?: string }
+export interface BrandKit { id: string; name: string; colors: string[]; head: string; body: string; logos: string[]; /** Fotos e elementos gráficos da marca. */ images?: string[]; voice?: string; rules?: string; style?: DeckStyle; /** Terceira fonte, para destaques. */ extra?: string; /** Nome, fundo ideal e medidas de cada imagem. */ info?: Record<string, Omit<BrandAsset, 'src'>>; palettes?: BrandPalette[]; graphics?: string[]; icons?: string[]; /** Cores dos gráficos, na ordem. */ charts?: string[]; /** Palavras que a marca usa e as que evita. */ words?: { use?: string; avoid?: string }; /** Apresentações que servem de modelo. */ decks?: { id: string; title: string }[]; /** Categorias criadas pela equipe. */ groups?: BrandGroup[] }
+export interface Library { items: LibraryItem[]; brands: BrandKit[]; fonts: { family: string; url: string }[]; /** Kit usado nas apresentações novas. */ brandId?: string; /** Músicas e efeitos criados pela equipe. */ sounds?: (Clip & { kind: 'music' | 'effect'; about?: string })[] }
 /** Uma biblioteca da equipe e uma da pessoa, cada uma num documento das coleções que já existem. */
 const libraryRef = (institutionId: string, ownerId?: string) => doc(db, docsCollectionFor(ownerId), ownerId ? `biblioteca_${institutionId}_${ownerId}` : `biblioteca_${institutionId}`);
 export const readLibrary = async (institutionId: string, ownerId?: string): Promise<Library> => {
     // Documento que ainda não existe pode ser recusado pelas regras: equivale a biblioteca vazia.
     const snap = await getDoc(libraryRef(institutionId, ownerId)).catch(error => { if ((error as { code?: string }).code === 'permission-denied') return null; throw error; });
-    try { const data = JSON.parse((snap?.data() as DeckDoc | undefined)?.canvas || '{}'); return { items: data.items || [], brands: data.brands || [], fonts: data.fonts || [], brandId: data.brandId }; } catch { return { items: [], brands: [], fonts: [] }; }
+    try { const data = JSON.parse((snap?.data() as DeckDoc | undefined)?.canvas || '{}'); return { items: data.items || [], brands: data.brands || [], fonts: data.fonts || [], brandId: data.brandId, ...(data.sounds?.length ? { sounds: data.sounds } : {}) }; } catch { return { items: [], brands: [], fonts: [] }; }
 };
 /** Lê de novo antes de gravar, para não apagar o que um colega acabou de guardar. */
 export const changeLibrary = async (institutionId: string, user: TeamMember, ownerId: string | undefined, change: (library: Library) => Library): Promise<Library> => {
@@ -63,4 +63,12 @@ export const changeLibrary = async (institutionId: string, user: TeamMember, own
     if (bytes(canvas) > MAX_SCENE_BYTES) throw new Error('BIBLIOTECA_CHEIA');
     await setDoc(libraryRef(institutionId, ownerId), { canvas, content: EMPTY_SCENE, title: 'Biblioteca das Apresentações', type: 'diagram', isDeckLibrary: true, institutionId, updatedAt: now, lastModifiedBy: user.id, createdBy: user.id, createdAt: now, ...(ownerId ? { ownerId } : {}) }, { merge: true });
     return next;
+};
+/** Fontes trazidas por um arquivo: vão para o Storage e acompanham a apresentação. As completas também entram nas fontes da equipe. Uma falha aqui não impede a importação. */
+export const keepFonts = async (fonts: { family: string; file: File; whole: boolean }[], institutionId: string, user: TeamMember): Promise<DeckFont[]> => {
+    const sent = (await Promise.all(fonts.map(async font => { try { return { family: font.family, url: await uploadTo(font.file, institutionId, 'fontes'), whole: font.whole }; } catch (error) { console.warn('[Apresentações] fonte do arquivo', font.family, error); return null; } }))).filter((font): font is { family: string; url: string; whole: boolean } => Boolean(font?.url));
+    addCustomFonts(sent);
+    const whole = sent.filter(font => font.whole).map(({ family, url }) => ({ family, url }));
+    if (whole.length) await changeLibrary(institutionId, user, undefined, library => ({ ...library, fonts: [...library.fonts, ...whole.filter(font => !library.fonts.some(other => other.family === font.family))] })).catch(error => console.warn('[Apresentações] fontes da equipe', error));
+    return sent.map(({ family, url }) => ({ family, url }));
 };

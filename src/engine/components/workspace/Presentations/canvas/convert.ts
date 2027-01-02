@@ -59,7 +59,7 @@ export const specsToNodes = (specs: SlideSpec[], style: DeckStyle, existing: Can
 export const cloneNodes = (nodes: CanvasNode[], edges: CanvasEdge[], dx = 0, dy = 0): { nodes: CanvasNode[]; edges: CanvasEdge[] } => {
     const ids = new Map(nodes.map(n => [n.id, uid('n')])), groups = new Map<string, string>();
     const group = (g?: string) => { if (!g) return undefined; if (!groups.has(g)) groups.set(g, uid('g')); return groups.get(g); };
-    return clean({ nodes: nodes.map(n => ({ ...n, id: ids.get(n.id)!, x: n.x + dx, y: n.y + dy, z: undefined, g: group(n.g), slides: n.slides?.map(id => ids.get(id) || id), ...(n.chart?.link?.kind === 'table' ? { chart: { ...n.chart, link: { ...n.chart.link, id: ids.get(n.chart.link.id) || n.chart.link.id } } } : {}) })), edges: edges.filter(e => ids.has(e.from) && ids.has(e.to)).map(e => ({ ...e, id: uid('e'), z: undefined, from: ids.get(e.from)!, to: ids.get(e.to)! })) });
+    return clean({ nodes: nodes.map(n => ({ ...n, id: ids.get(n.id)!, x: n.x + dx, y: n.y + dy, z: undefined, g: group(n.g), slides: n.slides?.map(id => ids.get(id) || id), ...(n.link?.type === 'slide' ? { link: { ...n.link, target: ids.get(n.link.target) || n.link.target } } : {}), ...(n.chart?.link?.kind === 'table' ? { chart: { ...n.chart, link: { ...n.chart.link, id: ids.get(n.chart.link.id) || n.chart.link.id } } } : {}) })), edges: edges.filter(e => ids.has(e.from) && ids.has(e.to)).map(e => ({ ...e, id: uid('e'), z: undefined, from: ids.get(e.from)!, to: ids.get(e.to)! })) });
 };
 /** Arquivo do Excalidraw: biblioteca (.excalidrawlib), desenho (.excalidraw) ou o que foi copiado de lá. */
 export const readExcalidraw = (text: string): { name?: string; data: CanvasData }[] => {

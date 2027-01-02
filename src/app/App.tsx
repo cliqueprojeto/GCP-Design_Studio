@@ -47,7 +47,7 @@ const Shell: React.FC<{ info: AppInfo; first: Settings }> = ({ info, first }) =>
         return () => { stops.forEach(s => s()); window.removeEventListener('gcpds:saved', file); };
     }, [openDeck, openFiles, create, saved, addToast]);
     useEffect(() => {
-        const mine = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files')) && !document.querySelector('.lz-app');
+        const mine = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files')) && !document.querySelector('.lz-app:not([inert] *)');
         const on = (e: DragEvent) => { if (mine(e)) { e.preventDefault(); setOver(true); } }, off = (e: DragEvent) => { if (!e.relatedTarget) setOver(false); };
         const drop = (e: DragEvent) => { setOver(false); if (!mine(e)) return; e.preventDefault(); const files = [...(e.dataTransfer?.files || [])].filter(f => /\.gcpdesign$/i.test(f.name)); if (files.length) void openFiles(files.map(f => window.studio.pathOf(f))); else addToast({ type: 'info', title: 'Solte arquivos .gcpdesign aqui', message: 'PowerPoint, PDF e imagens entram por Nova apresentação ou dentro do editor.', duration: 7000 }); };
         document.addEventListener('dragover', on); document.addEventListener('dragleave', off); document.addEventListener('drop', drop);

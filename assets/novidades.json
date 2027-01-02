@@ -1,9 +1,79 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2027-01-02",
+    "pt": [
+      "Várias apresentações abertas em abas. Copie, cole ou arraste slides de uma para outra.",
+      "Importe slides de PDF, PowerPoint ou de outra apresentação para a que está aberta.",
+      "O conector do Claude usa imagens do computador e cria mockups, sons e narração.",
+      "Mockups realistas de 48 produtos, com várias imagens por peça, estampa na peça inteira ou repetida, e 10 kits prontos.",
+      "Áudio: músicas, efeitos e gravação de voz em slides e elementos. A música abaixa sozinha durante a fala.",
+      "Voz, músicas e efeitos criados com IA, com a sua chave. A configuração abre no próprio painel da GCP IA.",
+      "Vídeo da apresentação com trilha, narração, efeitos e legendas.",
+      "Kit de marca completo, com conferência da apresentação e correção em um clique.",
+      "Colunas com fórmulas nas tabelas e galeria de gráficos com miniaturas.",
+      "PDF do Canva e de outros programas entra com textos, fontes, fotos e formas editáveis.",
+      "Decoração de página, novas molduras e colagens prontas. Arrastar um elemento não troca mais o fundo."
+    ],
+    "en": [
+      "Several presentations open in tabs. Copy, paste or drag slides from one to another.",
+      "Import slides from a PDF, PowerPoint or another presentation into the open one.",
+      "The connector for Claude uses images from your computer and creates mockups, sounds and narration.",
+      "Realistic mockups of 48 products, with several images per piece, full or repeated prints, and 10 ready-made kits.",
+      "Audio: music, effects and voice recording on slides and elements. The music goes down by itself during speech.",
+      "Voice, music and effects created with AI, using your key. Setup opens right in the GCP AI panel.",
+      "Presentation video with soundtrack, narration, effects and captions.",
+      "Complete brand kit, with a presentation check and one-click fixes.",
+      "Formula columns in tables and a chart gallery with thumbnails.",
+      "PDFs from Canva and other programs come in with editable text, fonts, photos and shapes.",
+      "Page decoration, new frames and ready-made collages. Dragging an element no longer replaces the background."
+    ],
+    "es": [
+      "Varias presentaciones abiertas en pestañas. Copia, pega o arrastra diapositivas de una a otra.",
+      "Importa diapositivas de un PDF, PowerPoint u otra presentación a la que está abierta.",
+      "El conector para Claude usa imágenes del ordenador y crea mockups, sonidos y narración.",
+      "Mockups realistas de 48 productos, con varias imágenes por pieza, estampado entero o repetido, y 10 kits listos.",
+      "Audio: músicas, efectos y grabación de voz en diapositivas y elementos. La música baja sola durante la voz.",
+      "Voz, músicas y efectos creados con IA, con tu clave. La configuración se abre en el propio panel de la GCP IA.",
+      "Vídeo de la presentación con banda sonora, narración, efectos y subtítulos.",
+      "Kit de marca completo, con revisión de la presentación y corrección en un clic.",
+      "Columnas con fórmulas en las tablas y galería de gráficos con miniaturas.",
+      "Los PDF de Canva y otros programas entran con textos, fuentes, fotos y formas editables.",
+      "Decoración de página, nuevos marcos y collages listos. Arrastrar un elemento ya no cambia el fondo."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-31",
-    "pt": ["Primeira versão do GCP Design Studio para o computador, com todos os recursos de design das Apresentações do Gestão Cultural Pro.", "Slides, quadro livre e peças gráficas em dezenas de formatos, com modelos prontos, marcas, fontes, tabelas, gráficos, diagramas e QR Code.", "Editor de imagens com camadas, recorte inteligente, borracha, remoção de elementos e troca de cores, sem enviar a foto para a internet.", "Extensão para o Claude, com ícone: peça na conversa e ele cria, confere e ajusta apresentações no seu computador.", "Trazer conteúdo: Word, Excel, PDF, PowerPoint, fotos, texto colado e slides das suas outras apresentações, com prévia antes de incluir.", "Links para sites, arquivos e pastas do computador, slides, e-mail e WhatsApp, e gravações que viram um slide com um clique.", "Inteligência artificial com a sua chave ou com um modelo do próprio computador, sem limite imposto pelo aplicativo.", "Seis temas, três idiomas, cópia de segurança e atualização dentro do próprio aplicativo."],
-    "en": ["First release of GCP Design Studio for the computer, with every design feature of the Gestão Cultural Pro presentations.", "Slides, free canvas and graphic pieces in dozens of formats, with templates, brand kits, fonts, tables, charts, diagrams and QR codes.", "Image editor with layers, smart cutout, eraser, object removal and color replacement, without uploading the photo.", "Extension for Claude, with its own icon: ask in the conversation and it creates, checks and adjusts presentations on your computer.", "Bring in content: Word, Excel, PDF, PowerPoint, photos, pasted text and slides from your other presentations, with a preview first.", "Links to websites, files and folders on your computer, slides, email and WhatsApp, and recordings that become a slide in one click.", "Artificial intelligence with your own key or a model running on your computer, with no limit set by the app.", "Six themes, three languages, backup and in-app updates."],
-    "es": ["Primera versión de GCP Design Studio para el ordenador, con todos los recursos de diseño de las presentaciones de Gestão Cultural Pro.", "Diapositivas, lienzo libre y piezas gráficas en decenas de formatos, con plantillas, marcas, fuentes, tablas, gráficos, diagramas y códigos QR.", "Editor de imágenes con capas, recorte inteligente, borrador, eliminación de elementos y cambio de colores, sin subir la foto a internet.", "Extensión para Claude, con icono: pídelo en la conversación y crea, revisa y ajusta presentaciones en tu ordenador.", "Traer contenido: Word, Excel, PDF, PowerPoint, fotos, texto pegado y diapositivas de tus otras presentaciones, con vista previa antes de incluir.", "Enlaces a sitios, archivos y carpetas del ordenador, diapositivas, correo y WhatsApp, y grabaciones que se convierten en diapositiva con un clic.", "Inteligencia artificial con tu propia clave o con un modelo del propio ordenador, sin límite impuesto por la aplicación.", "Seis temas, tres idiomas, copia de seguridad y actualización dentro de la propia aplicación."]
+    "pt": [
+      "Primeira versão do GCP Design Studio para o computador, com todos os recursos de design das Apresentações do Gestão Cultural Pro.",
+      "Slides, quadro livre e peças gráficas em dezenas de formatos, com modelos prontos, marcas, fontes, tabelas, gráficos, diagramas e QR Code.",
+      "Editor de imagens com camadas, recorte inteligente, borracha, remoção de elementos e troca de cores, sem enviar a foto para a internet.",
+      "Extensão para o Claude, com ícone: peça na conversa e ele cria, confere e ajusta apresentações no seu computador.",
+      "Trazer conteúdo: Word, Excel, PDF, PowerPoint, fotos, texto colado e slides das suas outras apresentações, com prévia antes de incluir.",
+      "Links para sites, arquivos e pastas do computador, slides, e-mail e WhatsApp, e gravações que viram um slide com um clique.",
+      "Inteligência artificial com a sua chave ou com um modelo do próprio computador, sem limite imposto pelo aplicativo.",
+      "Seis temas, três idiomas, cópia de segurança e atualização dentro do próprio aplicativo."
+    ],
+    "en": [
+      "First release of GCP Design Studio for the computer, with every design feature of the Gestão Cultural Pro presentations.",
+      "Slides, free canvas and graphic pieces in dozens of formats, with templates, brand kits, fonts, tables, charts, diagrams and QR codes.",
+      "Image editor with layers, smart cutout, eraser, object removal and color replacement, without uploading the photo.",
+      "Extension for Claude, with its own icon: ask in the conversation and it creates, checks and adjusts presentations on your computer.",
+      "Bring in content: Word, Excel, PDF, PowerPoint, photos, pasted text and slides from your other presentations, with a preview first.",
+      "Links to websites, files and folders on your computer, slides, email and WhatsApp, and recordings that become a slide in one click.",
+      "Artificial intelligence with your own key or a model running on your computer, with no limit set by the app.",
+      "Six themes, three languages, backup and in-app updates."
+    ],
+    "es": [
+      "Primera versión de GCP Design Studio para el ordenador, con todos los recursos de diseño de las presentaciones de Gestão Cultural Pro.",
+      "Diapositivas, lienzo libre y piezas gráficas en decenas de formatos, con plantillas, marcas, fuentes, tablas, gráficos, diagramas y códigos QR.",
+      "Editor de imágenes con capas, recorte inteligente, borrador, eliminación de elementos y cambio de colores, sin subir la foto a internet.",
+      "Extensión para Claude, con icono: pídelo en la conversación y crea, revisa y ajusta presentaciones en tu ordenador.",
+      "Traer contenido: Word, Excel, PDF, PowerPoint, fotos, texto pegado y diapositivas de tus otras presentaciones, con vista previa antes de incluir.",
+      "Enlaces a sitios, archivos y carpetas del ordenador, diapositivas, correo y WhatsApp, y grabaciones que se convierten en diapositiva con un clic.",
+      "Inteligencia artificial con tu propia clave o con un modelo del propio ordenador, sin límite impuesto por la aplicación.",
+      "Seis temas, tres idiomas, copia de seguridad y actualización dentro de la propia aplicación."
+    ]
   }
 ]

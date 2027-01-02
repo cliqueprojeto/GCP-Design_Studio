@@ -29,10 +29,11 @@ export const versionChanges = (before: CanvasData, after: CanvasData, limit = 14
     const p = loose(before), q = loose(after), free = [...q].filter(([id, v]) => p.get(id) !== v).length + [...p.keys()].filter(id => !q.has(id)).length;
     if (free) out.push(`Fora dos slides: ${plural(free, 'elemento', 'elementos')}`);
     if (steady(before.edges) !== steady(after.edges)) out.push('Conectores');
+    if (steady(before.audio) !== steady(after.audio)) out.push('Trilha e áudios');
     return out.length > limit ? [...out.slice(0, limit - 1), `Mais ${plural(out.length - limit + 1, 'mudança', 'mudanças')}`] : out;
 };
 /** Resumo do conteúdo: evita guardar duas versões iguais. */
-export const fingerprint = (data: CanvasData) => { const text = steady([data.nodes, data.edges, data.style, data.bg]); let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return `${text.length}-${h}`; };
+export const fingerprint = (data: CanvasData) => { const text = steady([data.nodes, data.edges, data.style, data.bg, ...(data.audio ? [data.audio] : [])]); let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return `${text.length}-${h}`; };
 
 /** Traz um slide de uma versão antiga. O resto da apresentação fica como está. */
 export const recoverSlide = (now: CanvasData, version: CanvasData, frameId: string): CanvasData => {

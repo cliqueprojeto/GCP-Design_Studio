@@ -1,7 +1,7 @@
 /** Ponte entre a janela e o processo principal. A janela só chama os canais desta lista. */
 export const CHANNELS = [
     'db:get', 'db:list', 'db:write', 'media:save',
-    'ai:invoke', 'ai:settings', 'ai:save', 'ai:models', 'ai:test',
+    'ai:invoke', 'ai:voice', 'ai:settings', 'ai:save', 'ai:models', 'ai:test',
     'connector:status', 'connector:toggle', 'connector:claude-desktop', 'connector:claude-code', 'connector:renew',
     'app:info', 'app:settings', 'app:save', 'app:open-external', 'app:copy', 'app:reveal', 'app:data-folder', 'app:backup', 'app:restore',
     'file:open', 'file:export', 'file:pending',
@@ -25,6 +25,9 @@ export type AiProvider = 'gemini' | 'anthropic' | 'openai' | 'openrouter' | 'gro
 export interface AiSettings { provider: AiProvider; model: string; baseUrl: string; hasKey: Partial<Record<AiProvider, boolean>>; ready: boolean }
 export interface AiModel { id: string; label: string }
 export interface AiRequest { systemInstruction?: string; contents: { role?: string; parts: Record<string, unknown>[] }[]; generationConfig?: Record<string, unknown> }
+
+/** Texto para ler em voz alta. `sample`: frase fixa, para conhecer a voz. */
+export interface VoiceRequest { text: string; voice: string; manner?: string; sample?: boolean }
 
 export type Language = 'pt' | 'en' | 'es';
 export interface Settings { language: Language | 'auto'; theme: string; followSystem: boolean; name: string; welcomed: boolean; newsSeen: string; connector: boolean; update: { frequency: 'startup' | 'daily' | 'weekly' | 'monthly' | 'never'; lastCheck?: number } }

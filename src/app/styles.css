@@ -53,8 +53,9 @@ button, select, [role=button], [role=menuitem] { cursor: pointer; }
 .nav-update { padding: 12px; margin-bottom: 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); font-size: 12.5px; } .nav-update b { display: block; font-size: 13px; } .nav-update button { margin-top: 8px; }
 :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Editor aberto: ele usa a janela inteira. */
-.shell:has(.lz-app) .nav { display: none; }
-.mac .shell .lz-app:not(.full) > .lz-head { padding-left: 86px; min-height: 48px; -webkit-app-region: drag; } .mac .lz-head > * { -webkit-app-region: no-drag; }
+.shell:has(.lz-app:not([inert] *)) .nav { display: none; }
+.mac .deck-tabs { -webkit-app-region: drag; } .mac .deck-tabs > * { -webkit-app-region: no-drag; } .mac .shell:has(.lz-app:not([inert] *)) .deck-tabs { padding-left: 86px; } .mac.fs .shell .deck-tabs { padding-left: 8px !important; }
+.mac .shell .lz-app:not(.full) > .lz-head { min-height: 48px; -webkit-app-region: drag; } .mac .lz-head > * { -webkit-app-region: no-drag; }
 .mac .shell .lz-app.full > .lz-head { padding-left: 86px; } .mac :fullscreen .shell .lz-app > .lz-head, .mac.fs .shell .lz-app > .lz-head { padding-left: 10px !important; }
 [class*='z-[1'], .popover, .modal-back { -webkit-app-region: no-drag; }
 

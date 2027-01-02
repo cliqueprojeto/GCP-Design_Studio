@@ -18,8 +18,6 @@
 html[data-palette][data-palette] .lz.lz-show { --panel: #171a26; --panel-2: #212536; --text: #f4f5fb; --muted: #a6acc4; --border: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .1); --accent: #8b7bff; --accent-2: #38bdf8; --accent-text: #fff; --accent-soft: rgba(139, 123, 255, .25); --accent-grad: linear-gradient(120deg, #6d4df2, #8b5cf6); color: var(--text); color-scheme: dark; }
 .lz .btn > svg { flex: none; }
 /* Janela baixa: as ferramentas encolhem em vez de sumir na rolagem. */
-@media (max-height: 970px) { .lz-dock { gap: 1px; padding: 4px 0; } .lz-dock .lz-tool { height: 30px; } .lz-dock .lz-tool svg { width: 17px; height: 17px; } .lz-docksep { margin: 2px 0; } }
-@media (max-height: 785px) { .lz-dock .lz-tool { height: 25px; } .lz-rail button { padding: 5px 2px; gap: 2px; } .lz-rail button svg { width: 17px; height: 17px; } }
 .lk-body > .lz-field { flex: none; }
 .lzs .lzs-link { transform: translate(-18px, 12px); white-space: nowrap; }
 /* Trazer conteúdo */
@@ -37,5 +35,5 @@ html[data-palette][data-palette] .lz.lz-show { --panel: #171a26; --panel-2: #212
 .ct-wait { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 36px 20px; color: var(--muted); text-align: center; }
 .ct-search { position: relative; display: block; flex: none; } .ct-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); } .ct-search .input { padding-left: 34px; width: 100%; }
 @media (max-width: 620px) { .ct-kinds { grid-template-columns: repeat(3, 1fr); } .ct-items { grid-template-columns: 1fr; } }
-/* Telas baixas: duas colunas, para nenhuma ferramenta ficar escondida. */
-@media (max-height: 715px) { .lz-dock { width: 66px; display: grid; grid-template-columns: repeat(2, 29px); justify-content: center; align-content: start; gap: 2px; } .lz-dock .lz-tool { width: 29px; height: 28px; } .lz-docksep { grid-column: 1 / -1; width: 46px; justify-self: center; } }
+/* Configuração da IA dentro do painel do editor: uma coluna estreita. */
+.ai-setup .card { padding: 0; border: 0; background: none; } .ai-setup .head > svg, .ai-setup .head h2 { display: none; } .ai-setup .head { margin: 0 0 8px; } .ai-setup .line { flex-wrap: wrap; gap: 8px; } .ai-setup .line > div:first-child { flex: 1 1 100%; } .ai-setup .line .input { flex: 1 1 100%; width: 100%; max-width: none; } .ai-setup .row { flex-wrap: wrap; }

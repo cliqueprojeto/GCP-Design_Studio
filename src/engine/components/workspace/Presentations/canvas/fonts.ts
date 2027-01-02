@@ -122,14 +122,24 @@ const ALIASES: Record<string, string> = {
 };
 /** Fontes que a equipe enviou: família → endereço do arquivo. */
 const CUSTOM = new Map<string, string>();
+/** Uma família pode ter mais de um arquivo: cada PDF traz só parte das letras, e o navegador procura em todos, do mais novo para o mais antigo. */
+const SOURCES = new Map<string, string[]>();
+const install = (family: string, url: string, source: string | ArrayBuffer) => {
+    const face = new FontFace(family, source, { weight: '100 900' });
+    CUSTOM.set(family, url); SOURCES.set(family, [url, ...(SOURCES.get(family) || [])]); document.fonts.add(face);
+    return face;
+};
 export const addCustomFonts = (fonts: { family: string; url: string }[]) => {
     if (typeof document === 'undefined') return;
-    fonts.filter(font => font.family && /^https:\/\//.test(font.url) && CUSTOM.get(font.family) !== font.url).forEach(font => {
-        CUSTOM.set(font.family, font.url);
-        const face = new FontFace(font.family, `url("${font.url.replace(/["\\]/g, '')}")`, { weight: '100 900' });
-        document.fonts.add(face);
-    });
+    fonts.filter(font => font.family && /^(https|gcpds):\/\//.test(font.url) && !SOURCES.get(font.family)?.includes(font.url)).forEach(font => { install(font.family, font.url, `url("${font.url.replace(/["\\]/g, '')}")`); });
 };
+/** Fonte recém-trazida por um arquivo, usada antes de ir para o Storage. */
+export const addLocalFont = async (family: string, data: Uint8Array<ArrayBuffer>) => { const probe = new FontFace(family, data.slice().buffer); await probe.load(); await install(family, URL.createObjectURL(new Blob([data], { type: 'font/ttf' })), data.slice().buffer).load(); };
+/** Arquivos da fonte enviada pela equipe ou trazida por um PDF, do mais novo para o mais antigo. */
+export const customUrls = (family: string) => SOURCES.get(family) || [];
+/** Fontes próprias usadas nestes textos: acompanham a apresentação para abrir igual em qualquer lugar. */
+export const ownFonts = (families: Iterable<string>) => [...new Set(families)].flatMap(family => { return customUrls(family).filter(url => /^(https|gcpds):/.test(url)).map(url => ({ family, url })); });
+export const isBuiltin = (family: string, bold: boolean) => Boolean(BY_NAME.get(family)?.[2].some(([, weight]) => (bold ? /700/ : /400/).test(weight)));
 export const customFamilies = () => [...CUSTOM.keys()];
 /** Nome vindo de um arquivo → família disponível aqui, e se é a mesma. */
 export const matchFont = (raw?: string): { family: string; exact: boolean } => {
@@ -172,7 +182,7 @@ const asData = (name: string, url = path(name)) => {
 /** As mesmas fontes, embutidas: imagem, PDF e vídeo saem iguais à tela. */
 export const embeddedFonts = async (families: Iterable<string>) => (await Promise.all([...new Set([...families].map(usedFont))].map(async name => {
     const font = BY_NAME.get(name);
-    if (!font) { const url = CUSTOM.get(name); return url ? asData(name, url).then(data => `@font-face{font-family:'${name.replace(/['\\]/g, '')}';font-weight:100 900;src:url(${data})}`, () => { files.delete(name); return ''; }) : ''; }
+    if (!font) return (await Promise.all([...customUrls(name)].reverse().map(url => asData(url, url).then(data => `@font-face{font-family:'${name.replace(/['\\]/g, '')}';font-weight:100 900;src:url(${data})}`, () => { files.delete(url); return ''; })))).join('');
     try { const data = new Map(await Promise.all(font[2].map(async ([file]) => [file, await asData(file)] as const))); return face(font, file => data.get(file)!); }
     catch (error) { console.warn('[Apresentações] fonte', error); font[2].forEach(([file]) => files.delete(file)); return ''; }
 }))).join('');

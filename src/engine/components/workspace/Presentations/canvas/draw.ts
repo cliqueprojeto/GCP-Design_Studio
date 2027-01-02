@@ -8,6 +8,7 @@ import { chartSvg } from './chart';
 import { embeddedFonts, fontStack, loadFonts } from './fonts';
 import { edgeGeom, strokePath, type Rect } from './geometry';
 import { contrast, isHex, mix, readable } from './palette';
+import { layersOf, lightOf, mockupArt, mockupOf, paperOf, printPlace, tileSteps, type Mockup } from './mockups';
 import { frameArt, mosaicLayout } from './photo';
 import { qrPaths } from './qr';
 import { sceneArt } from './scenes';
@@ -82,7 +83,7 @@ export const layoutText = (n: CanvasNode): TextLayout => {
         rows.forEach((row, r) => {
             const last = row[row.length - 1];
             if (last) { const trimmed = last.text.replace(/ +$/, ''); if (trimmed !== last.text) { last.text = trimmed; last.w = width(trimmed, last.run); } }
-            const lineSize = Math.max(0, ...row.map(seg => seg.run.z || size)) || biggest, lead = lineSize * ratio, total = row.reduce((sum, seg) => sum + seg.w, 0), justify = align === 'justify' && r < rows.length - 1;
+            const lineSize = Math.max(0, ...row.map(seg => seg.run.z || size)) || biggest, lead = lineSize * ratio, total = row.reduce((sum, seg) => sum + seg.w, 0), justify = align === 'justify' && (r < rows.length - 1 || Boolean(para.full));
             const start = area.x + indent + (align === 'center' ? (room - total) / 2 : align === 'right' ? room - total : 0), base = y + lead / 2 + lineSize * 0.35;
             let cursor = start;
             let segs: Seg[] = row.map(seg => { const x = cursor; cursor += seg.w; return { text: seg.text, x, width: seg.w, run: seg.run }; });
@@ -113,7 +114,9 @@ const textSvg = (n: CanvasNode, scope: string) => {
         const x1 = n.w / 2 - r * Math.sin(angle / 2), x2 = n.w - x1, rise = r * (1 - Math.cos(angle / 2)), y = arc > 0 ? n.h / 2 + rise / 2 + size * 0.3 : n.h / 2 - rise / 2 + size * 0.3;
         return `<path id="${scope}c" d="M${num(x1)} ${num(y)} A${num(r)} ${num(r)} 0 0 ${arc > 0 ? 1 : 0} ${num(x2)} ${num(y)}" fill="none"/><text ${style} fill="${fill}" text-anchor="middle"><textPath href="#${scope}c" startOffset="50%">${esc(text)}</textPath></text>`;
     }
-    const span = (text: string, x: number, y: number, run: Run, tinted: boolean) => {
+    const span = (raw: string, left: number, y: number, run: Run, tinted: boolean) => {
+        // O SVG descarta espaços no começo do trecho: a posição já sai descontada.
+        const text = raw.replace(/^ +/, ''), x = text.length === raw.length ? left : left + measure(raw.slice(0, raw.length - text.length), runFont(n, run, run.z || size), (n.letter || 0) * (run.z || size));
         const z = run.z || size, deco = [(run.u ?? n.underline) && 'underline', (run.s ?? n.strike) && 'line-through'].filter(Boolean).join(' ');
         return `<text x="${num(x)}" y="${num(y)}"${run.f && run.f !== n.font ? ` font-family="${esc(fontStack(run.f))}"` : ''}${z !== size ? ` font-size="${num(z)}"` : ''}${run.b !== undefined ? ` font-weight="${run.b ? 700 : 400}"` : ''}${run.i !== undefined ? ` font-style="${run.i ? 'italic' : 'normal'}"` : ''}${n.letter ? ` letter-spacing="${num(n.letter * z)}"` : ''}${deco ? ` text-decoration="${deco}"` : ''}${tinted && run.c ? ` fill="${color(run.c, fill)}"` : ''}>${esc(text)}</text>`;
     };
@@ -173,14 +176,32 @@ const imageSvg = (src: string | undefined, box: Rect, look: ImageLook, scope: st
     const href = esc(src && (ctx.images?.get(src) || src)), filter = filterOf(look, `${scope}f`), filtered = filter ? ` filter="url(#${scope}f)"` : '';
     const mask = look.word ? wordShape(look.word, box, font, '') : look.mask === 'ellipse' ? `<ellipse cx="${box.x + box.w / 2}" cy="${box.y + box.h / 2}" rx="${box.w / 2}" ry="${box.h / 2}"/>` : look.mask ? `<path transform="translate(${box.x} ${box.y})" d="${shapePath(look.mask, box.w, box.h)}"/>` : `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${num(Math.min(look.radius || 0, box.w / 2, box.h / 2))}"/>`;
     const crop = look.crop, nw = look.nw || 0, nh = look.nh || 0, slice = look.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
-    const picture = !src ? (look.art ? artSvg(box, look.art, scope, look.fit === 'contain') : look.scene ? sceneArt(box, look.scene, scope) : blank(box, scope)) : crop && nw && nh ? `<svg x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" viewBox="${num(crop.x * nw)} ${num(crop.y * nh)} ${num(crop.w * nw)} ${num(crop.h * nh)}" preserveAspectRatio="${slice}"><image href="${href}" width="${nw}" height="${nh}"${filtered}/></svg>` : `<image href="${href}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="${slice}"${filtered}/>`;
+    const picture = !src ? (look.art ? (crop && nw && nh ? `<svg x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" viewBox="${num(crop.x * nw)} ${num(crop.y * nh)} ${num(crop.w * nw)} ${num(crop.h * nh)}" preserveAspectRatio="${slice}">${artSvg({ x: 0, y: 0, w: nw, h: nh }, look.art, scope, true)}</svg>` : artSvg(box, look.art, scope, look.fit === 'contain')) : look.scene ? sceneArt(box, look.scene, scope) : blank(box, scope)) : crop && nw && nh ? `<svg x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" viewBox="${num(crop.x * nw)} ${num(crop.y * nh)} ${num(crop.w * nw)} ${num(crop.h * nh)}" preserveAspectRatio="${slice}"><image href="${href}" width="${nw}" height="${nh}"${filtered}/></svg>` : `<image href="${href}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="${slice}"${filtered}/>`;
     const flip = look.flipX || look.flipY ? ` transform="translate(${look.flipX ? box.x * 2 + box.w : 0} ${look.flipY ? box.y * 2 + box.h : 0}) scale(${look.flipX ? -1 : 1} ${look.flipY ? -1 : 1})"` : '';
     const border = !look.border ? '' : look.word ? wordShape(look.word, box, font, `fill="none" stroke="${color(look.borderColor, '#ffffff')}" stroke-width="${look.border}" vector-effect="non-scaling-stroke"`) : mask.replace('/>', ` fill="none" stroke="${color(look.borderColor, '#ffffff')}" stroke-width="${look.border}"/>`);
     return `<defs>${filter}<clipPath id="${scope}m">${mask}</clipPath></defs><g clip-path="url(#${scope}m)"><g${flip}>${picture}</g></g>${border}`;
 };
 
+const grow = (b: Rect, k: number): Rect => ({ x: b.x - b.w * k, y: b.y - b.h * k, w: b.w * (1 + k * 2), h: b.h * (1 + k * 2) });
+/** Lugar da estampa enquanto não há arte. */
+const printMark = (b: Rect, tint: string) => { const ink = isHex(tint) ? readable(tint) : '#111827', s = Math.min(b.w, b.h), x = b.x + b.w / 2, y = b.y + b.h / 2; return `<g opacity=".42"><rect x="${num(b.x)}" y="${num(b.y)}" width="${num(b.w)}" height="${num(b.h)}" rx="${num(s * 0.06)}" fill="none" stroke="${ink}" stroke-width="${num(Math.max(0.6, s * 0.012))}" stroke-dasharray="${num(s * 0.05)} ${num(s * 0.04)}"/><circle cx="${num(x - s * 0.1)}" cy="${num(y - s * 0.08)}" r="${num(s * 0.05)}" fill="${ink}"/><path d="M${num(x - s * 0.24)} ${num(y + s * 0.17)}L${num(x - s * 0.08)} ${num(y)}L${num(x + s * 0.02)} ${num(y + s * 0.09)}L${num(x + s * 0.11)} ${num(y - s * 0.04)}L${num(x + s * 0.24)} ${num(y + s * 0.17)}Z" fill="${ink}"/></g>`; };
+/** Com a medida do arquivo, a arte mantém a proporção até em SVG sem área definida. */
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
+/** Produto com as imagens aplicadas, recortadas pelo contorno da peça. Luz, dobras e costuras ficam por cima. */
+const mockupSvg = (n: CanvasNode, look: ImageLook, mock: Mockup, scope: string, ctx: DrawContext) => {
+    const tint = color(look.frameColor, mock.tint), art = mockupArt(mock.id, n.w, n.h, tint, scope, look.finish !== 'flat'), list = layersOf(n), light = ctx.images?.get(lightOf(mock.id)); if (light) art.over = art.over.replace(lightOf(mock.id), () => esc(light)); if (!list.length) return `${art.under}${printMark(mock.full ? grow(art.inner, -0.12) : art.inner, paperOf(mock.id, tint))}${art.over}`;
+    const own = `<rect x="${num(art.inner.x)}" y="${num(art.inner.y)}" width="${num(art.inner.w)}" height="${num(art.inner.h)}" rx="${num(Math.min(art.radius, art.inner.w / 2, art.inner.h / 2))}"/>`, clip = (id: string, parts?: string[]) => `<clipPath id="${scope}${id}">${parts?.join('') || own}</clipPath>`;
+    const images = list.map((p, i) => {
+        const s = p.spot || {}, { box, r } = printPlace(art, p), key = `${scope}p${i}`, base: ImageLook = i ? { nw: p.nw, nh: p.nh, flipX: p.flipX, flipY: p.flipY } : look, tiles = s.mode === 'tile' ? tileSteps(art.whole, box, s) : null, z = tiles?.zoom || 1, at = tiles ? { x: -box.w * z / 2, y: -box.h * z / 2, w: box.w * z, h: box.h * z } : box, cx = num(box.x + box.w / 2), cy = num(box.y + box.h / 2);
+        const picture = imageSvg(p.src, at, { ...base, fit: s.mode === 'full' ? undefined : 'contain', crop: p.crop || (p.nw && p.nh ? WHOLE : undefined) }, key, ctx, n.font);
+        const body = tiles ? `<defs><g id="${key}u">${picture}</g></defs><g transform="translate(${cx} ${cy})${r ? ` rotate(${num(r)})` : ''}">${tiles.at.map(([x, y]) => `<use href="#${key}u" x="${num(x)}" y="${num(y)}"/>`).join('')}</g>` : r ? `<g transform="rotate(${num(r)} ${cx} ${cy})">${picture}</g>` : picture;
+        return `<g clip-path="url(#${scope}${!s.mode || s.mode === 'area' ? 'ka' : 'kb'})">${body}</g>`;
+    }).join('');
+    return `${art.under}<defs>${clip('ka', art.body?.slice(0, 1))}${clip('kb', art.body)}</defs>${images}${art.over}`;
+};
 const photoSvg = (n: CanvasNode, scope: string, ctx: DrawContext) => {
     const look = n.img || {}; if (!look.frame) return imageSvg(n.src, { x: 0, y: 0, w: n.w, h: n.h }, look, scope, ctx, n.font);
+    const mock = mockupOf(look.frame); if (mock) return mockupSvg(n, look, mock, scope, ctx);
     const art = frameArt(look.frame, n.w, n.h, color(look.frameColor, '#7c3aed'), scope); return `${art.under}${imageSvg(n.src, art.inner, { ...look, radius: look.radius || art.radius }, scope, ctx, n.font)}${art.over}`;
 };
 const mosaicSvg = (n: CanvasNode, scope: string, ctx: DrawContext) => {
@@ -205,7 +226,7 @@ const backSvg = (n: CanvasNode) => { const b = n.back; if (!b) return ''; const 
 const label = (text: string, x: number, y: number, size: number, fill: string, extra = '', family?: string) => `<text x="${num(x)}" y="${num(y)}" font-family="${esc(fontStack(family))}" font-size="${num(size)}" fill="${fill}" ${extra}>${esc(text)}</text>`;
 const clip = (text: string, width: number, size: number, family?: string, bold = false) => { const font = `${bold ? 700 : 400} ${size}px ${fontStack(family)}`; if (measure(text, font, 0) <= width) return text; let out = text; while (out.length > 1 && measure(`${out}…`, font, 0) > width) out = out.slice(0, -1); return `${out.trimEnd()}…`; };
 const chartOf = (n: CanvasNode) => chartSvg(n, { num, text: (value, x, y, size, fill, extra = '') => label(value, x, y, size, fill, extra, n.font), clip: (value, width, size, bold) => clip(value, width, size, n.font, bold), width: (value, size, bold) => measure(value, `${bold ? 700 : 400} ${size}px ${fontStack(n.font)}`, 0) });
-export interface TableCell { r: number; c: number; rs: number; cs: number; x: number; y: number; w: number; h: number; text: string; lines: string[]; head: boolean; last: boolean; bg?: string; bgAlpha?: number; color: string; align: 'left' | 'center' | 'right'; bold: boolean; italic: boolean; size: number }
+export interface TableCell { r: number; c: number; rs: number; cs: number; x: number; y: number; w: number; h: number; text: string; lines: string[]; head: boolean; last: boolean; bg?: string; bgAlpha?: number; color: string; align: 'left' | 'center' | 'right'; bold: boolean; italic: boolean; size: number; font?: string }
 const wrapCell = (text: string, width: number, size: number, family: string | undefined, bold: boolean) => {
     const font = `${bold ? 700 : 400} ${size}px ${fontStack(family)}`, out: string[] = [];
     text.split('\n').forEach(part => { let line = ''; part.split(/\s+/).filter(Boolean).forEach(word => {
@@ -218,7 +239,7 @@ const wrapCell = (text: string, width: number, size: number, family: string | un
 /** Largura pelo texto mais comprido; o que está em células mescladas não conta. */
 const autoWidths = (n: CanvasNode) => {
     const t = n.table!, grid = gridOf(t), joined = new Set((t.merges || []).filter(m => m.cs > 1).map(m => `${m.r}:${m.c}`));
-    return t.columns.map((_, c) => { let wide = 50; grid.forEach((row, r) => { if (!joined.has(`${r}:${c}`)) (row[c] || '').split('\n').forEach(line => { if (line) wide = Math.max(wide, measure(line.slice(0, 60), `${(!r && !t.noHead) || t.cells?.[`${r}:${c}`]?.bold || (t.footer && r === grid.length - 1) ? 700 : 400} 18px ${fontStack(n.font)}`, 0)); }); }); return Math.min(380, wide) + 26; });
+    return t.columns.map((_, c) => { let wide = 50; grid.forEach((row, r) => { if (!joined.has(`${r}:${c}`)) (row[c] || '').split('\n').forEach(line => { if (line) wide = Math.max(wide, measure(line.slice(0, 60), `${(!r && !t.noHead) || t.cells?.[`${r}:${c}`]?.bold || (t.footer && r === grid.length - 1) ? 700 : 400} 18px ${fontStack(t.cells?.[`${r}:${c}`]?.font || n.font)}`, 0)); }); }); return Math.min(380, wide) + 26; });
 };
 /** Medidas de cada célula: as mesmas no editor, na apresentação e nos arquivos. */
 export const tableLayout = (n: CanvasNode): { xs: number[]; ys: number[]; cells: TableCell[]; need: number[] } => {
@@ -227,14 +248,14 @@ export const tableLayout = (n: CanvasNode): { xs: number[]; ys: number[]; cells:
     const xs = edges(t.widths?.length === C ? t.widths : autoWidths(n), n.w), ys = edges(t.heights?.length === R ? t.heights : grid.map(() => 1), n.h);
     const base = Math.min(n.fontSize || 18, Math.min(...grid.map((_, r) => ys[r + 1] - ys[r])) * 0.5), covered = new Set<string>(), merges = new Map((t.merges || []).map(m => [`${m.r}:${m.c}`, m]));
     merges.forEach(m => { for (let r = m.r; r < m.r + m.rs; r++) for (let c = m.c; c < m.c + m.cs; c++) if (r !== m.r || c !== m.c) covered.add(`${r}:${c}`); });
-    const numeric = t.columns.map((_, c) => (t.right ? t.right.includes(c) : numericColumn(t, c))), cells: TableCell[] = [], need = grid.map(() => 0);
+    const numeric = t.columns.map((_, c) => (t.right ? t.right.includes(c) : numericColumn(t, c))), half = Math.max(0, t.gap || 0) / 2, cells: TableCell[] = [], need = grid.map(() => 0);
     grid.forEach((row, r) => row.slice(0, C).forEach((text, c) => {
         if (covered.has(`${r}:${c}`)) return;
-        const m = merges.get(`${r}:${c}`) || { rs: 1, cs: 1 }, look = t.cells?.[`${r}:${c}`] || {}, isHead = !r && !t.noHead, last = Boolean(t.footer) && r === R - 1, w = xs[Math.min(C, c + m.cs)] - xs[c], h = ys[Math.min(R, r + m.rs)] - ys[r], size = look.size ? Math.min(look.size, h * 0.8) : base, bold = look.bold ?? (isHead || last), bg = look.bg || (isHead && t.look !== 'clean' ? head : undefined);
-        let lines = text ? wrapCell(text, Math.max(8, w - 20), size, n.font, bold) : [];
-        if (m.rs === 1) need[r] = Math.max(need[r], lines.length * size * 1.25 + size * 0.7);
-        const fit = Math.max(1, Math.floor((h - 2) / (size * 1.25))); if (lines.length > fit) { lines = lines.slice(0, fit); lines[fit - 1] = clip(`${lines[fit - 1]}…`, w - 20, size, n.font, bold); }
-        cells.push({ r, c, rs: m.rs, cs: m.cs, x: xs[c], y: ys[r], w, h, text, lines, head: isHead, last, bg, bgAlpha: look.bg ? look.bgAlpha : undefined, color: look.color || (bg && isHex(bg) ? (look.bg ? (contrast(ink, bg) >= 4 ? ink : readable(bg)) : readable(bg)) : ink), align: look.align || (numeric[c] ? 'right' : 'left'), bold, italic: Boolean(look.italic), size });
+        const m = merges.get(`${r}:${c}`) || { rs: 1, cs: 1 }, look = t.cells?.[`${r}:${c}`] || {}, isHead = !r && !t.noHead, last = Boolean(t.footer) && r === R - 1, x = xs[c] + (c ? half : 0), y = ys[r] + (r ? half : 0), w = Math.max(4, xs[Math.min(C, c + m.cs)] - (c + m.cs < C ? half : 0) - x), h = Math.max(4, ys[Math.min(R, r + m.rs)] - (r + m.rs < R ? half : 0) - y), font = look.font || n.font, size = look.size ? Math.min(look.size, h * 0.8) : base, bold = look.bold ?? (isHead || last), bg = look.bg || (isHead && t.look !== 'clean' ? head : undefined);
+        let lines = text ? wrapCell(text, Math.max(8, w - 20), size, font, bold) : [];
+        if (m.rs === 1) need[r] = Math.max(need[r], lines.length * size * 1.25 + size * 0.7 + (ys[r + 1] - ys[r] - h));
+        const fit = Math.max(1, Math.floor((h - 2) / (size * 1.25))); if (lines.length > fit) { lines = lines.slice(0, fit); lines[fit - 1] = clip(`${lines[fit - 1]}…`, w - 20, size, font, bold); }
+        cells.push({ r, c, rs: m.rs, cs: m.cs, x, y, w, h, text, lines, head: isHead, last, bg, bgAlpha: look.bg ? look.bgAlpha : undefined, color: look.color || (bg && isHex(bg) ? (look.bg ? (contrast(ink, bg) >= 4 ? ink : readable(bg)) : readable(bg)) : ink), align: look.align || (numeric[c] ? 'right' : 'left'), bold, italic: Boolean(look.italic), size, ...(look.font ? { font } : {}) });
     }));
     return { xs, ys, cells, need };
 };
@@ -244,15 +265,15 @@ export const fitTable = (n: CanvasNode): CanvasNode => { if (!n.table) return n;
 export const withTable = (n: CanvasNode, table: NodeTable): CanvasNode => { const tall = (t: NodeTable) => t.heights?.reduce((a, b) => a + b, 0) || gridOf(t).length, same = Boolean(table.heights) === Boolean(n.table!.heights), k = same ? tall(table) / tall(n.table!) : gridOf(table).length / gridOf(n.table!).length; return fitTable({ ...n, h: num(n.h * k), table }); };
 const tableSvg = (n: CanvasNode, scope: string) => {
     if (!n.table?.columns.length) return '';
-    const t = n.table, { cells, ys } = tableLayout(n), head = isHex(n.color) ? n.color : '#4f46e5', ink = n.textColor || '#1f2433', look = t.look || 'lines', line = `stroke="${t.line || ink}" stroke-opacity="${t.line ? 1 : look === 'grid' ? 0.28 : 0.15}"`, out: string[] = [`<defs><clipPath id="${scope}t"><rect width="${n.w}" height="${n.h}" rx="6"/></clipPath></defs><g clip-path="url(#${scope}t)">`];
-    cells.forEach(cell => { const { r, x, y, w, h } = cell, fill = cell.bg || (cell.last || (look === 'bands' && (r - (t.noHead ? 0 : 1)) % 2 === 1) ? head : ''); if (fill) out.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w + 0.4)}" height="${num(h + 0.4)}" fill="${fill}"${cell.bg ? (cell.bgAlpha !== undefined ? ` fill-opacity="${cell.bgAlpha}"` : '') : ` fill-opacity="${cell.last ? 0.14 : 0.07}"`}/>`); });
+    const t = n.table, { cells, ys } = tableLayout(n), head = isHex(n.color) ? n.color : '#4f46e5', ink = n.textColor || '#1f2433', look = t.look || 'lines', bleed = t.gap ? 0 : 0.4, line = `stroke="${t.line || ink}" stroke-opacity="${t.line ? 1 : look === 'grid' ? 0.28 : 0.15}"`, out: string[] = [`<defs><clipPath id="${scope}t"><rect width="${n.w}" height="${n.h}" rx="${t.gap === undefined ? 6 : 0}"/></clipPath></defs><g clip-path="url(#${scope}t)">`];
+    cells.forEach(cell => { const { r, x, y, w, h } = cell, fill = cell.bg || (cell.last || (look === 'bands' && (r - (t.noHead ? 0 : 1)) % 2 === 1) ? head : ''); if (fill) out.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w + bleed)}" height="${num(h + bleed)}" fill="${fill}"${cell.bg ? (cell.bgAlpha !== undefined ? ` fill-opacity="${cell.bgAlpha}"` : '') : ` fill-opacity="${cell.last ? 0.14 : 0.07}"`}/>`); });
     cells.forEach(({ r, x, y, w, h, bg }) => {
         if (look === 'grid') out.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" fill="none" ${line}/>`);
         else if (r && look !== 'clean' && look !== 'bands' && !(r === 1 && !t.noHead && !bg)) out.push(`<line x1="${num(x)}" x2="${num(x + w)}" y1="${num(y)}" y2="${num(y)}" ${line}/>`);
     });
     if (look === 'clean' && !t.noHead) out.push(`<line x2="${n.w}" y1="${num(ys[1])}" y2="${num(ys[1])}" stroke="${head}" stroke-width="2"/>`);
     out.push('</g>');
-    cells.forEach(cell => cell.lines.forEach((text, i) => { if (text) out.push(label(text, cell.align === 'right' ? cell.x + cell.w - 10 : cell.align === 'center' ? cell.x + cell.w / 2 : cell.x + 10, cell.y + cell.h / 2 + (i - (cell.lines.length - 1) / 2) * cell.size * 1.25 + cell.size * 0.35, cell.size, cell.color, `${cell.align === 'left' ? '' : `text-anchor="${cell.align === 'right' ? 'end' : 'middle'}" `}${cell.bold ? 'font-weight="700" ' : ''}${cell.italic ? 'font-style="italic"' : ''}`, n.font)); }));
+    cells.forEach(cell => cell.lines.forEach((text, i) => { if (text) out.push(label(text, cell.align === 'right' ? cell.x + cell.w - 10 : cell.align === 'center' ? cell.x + cell.w / 2 : cell.x + 10, cell.y + cell.h / 2 + (i - (cell.lines.length - 1) / 2) * cell.size * 1.25 + cell.size * 0.35, cell.size, cell.color, `${cell.align === 'left' ? '' : `text-anchor="${cell.align === 'right' ? 'end' : 'middle'}" `}${cell.bold ? 'font-weight="700" ' : ''}${cell.italic ? 'font-style="italic"' : ''}`, cell.font || n.font)); }));
     return out.join('');
 };
 const pageSvg = (n: CanvasNode, scope: string, ctx: DrawContext) => {
@@ -285,19 +306,21 @@ const drawTips = (n: CanvasNode) => {
 export const safeIcon = (markup?: string) => [...String(markup || '').matchAll(/<(path|circle|line|rect|polyline|polygon|ellipse)\b([^<>]*?)\/?>/g)].map(([, tag, attrs]) => `<${tag}${[...attrs.matchAll(/\s(d|cx|cy|r|rx|ry|x|y|x1|x2|y1|y2|width|height|points|transform|fill)="([\w\s.,()#-]*)"/g)].map(([, name, value]) => ` ${name}="${value}"`).join('')}/>`).join('');
 
 /** Conteúdo do elemento, em coordenadas próprias (0 a largura, 0 a altura). */
+/** Espelha só o desenho: o texto continua legível. */
+const mirrored = (n: CanvasNode, inner: string) => (n.flip ? `<g transform="translate(${n.flip.includes('x') ? num(n.w) : 0} ${n.flip.includes('y') ? num(n.h) : 0}) scale(${n.flip.includes('x') ? -1 : 1} ${n.flip.includes('y') ? -1 : 1})">${inner}</g>` : inner);
 export const nodeSvg = (n: CanvasNode, ctx: DrawContext = {}): string => {
     const scope = `${ctx.scope || 'n'}-${n.id.replace(/[^\w-]/g, '')}-`;
     let body = '';
     switch (n.kind) {
         case 'frame': { const { defs, fill, opacity } = paint(n, scope); body = `${defs}${fill === 'none' ? '' : `${opacity < 1 ? `<rect width="${n.w}" height="${n.h}" fill="#ffffff"/>` : ''}<rect width="${n.w}" height="${n.h}" fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}/>`}${n.bgImage ? imageSvg(n.bgImage, { x: 0, y: 0, w: n.w, h: n.h }, n.img || {}, scope, ctx) + (n.bgDim ? `<rect width="${n.w}" height="${n.h}" fill="#000" fill-opacity="${n.bgDim}"/>` : '') : ''}`; break; }
         case 'note': { const { defs, fill, opacity } = paint(n, scope); body = `${defs}<path d="M4 0H${n.w - 4}Q${n.w} 0 ${n.w} 4V${n.h - 18}Q${n.w} ${n.h} ${n.w - 18} ${n.h}H4Q0 ${n.h} 0 ${n.h - 4}V4Q0 0 4 0Z" fill="${fill}" fill-opacity="${opacity}"${outline(n)}/>${textSvg(n, scope)}`; break; }
-        case 'shape': body = shapeSvg(n, scope) + textSvg(n, scope); break;
+        case 'shape': body = mirrored(n, shapeSvg(n, scope)) + textSvg(n, scope); break;
         case 'text': body = backSvg(n) + textSvg(n, scope); break;
         case 'image': body = photoSvg(n, scope, ctx); break;
         case 'mosaic': body = n.mosaic ? mosaicSvg(n, scope, ctx) : ''; break;
         case 'qr': body = n.qr ? qrSvg(n, scope, ctx) : ''; break;
-        case 'draw': body = `<path d="${strokePath(n.points || [])}" fill="none" stroke="${color(n.color, '#1f2937')}" stroke-width="${n.stroke || 3}" stroke-linecap="round" stroke-linejoin="round"/>${n.tip ? drawTips(n) : ''}`; break;
-        case 'icon': body = `<svg width="${n.w}" height="${n.h}" viewBox="0 0 24 24" fill="none" stroke="${color(n.color, '#1f2937')}" stroke-width="${n.stroke || 2}" stroke-linecap="round" stroke-linejoin="round">${safeIcon(n.icon)}</svg>`; break;
+        case 'draw': body = mirrored(n, `<path d="${strokePath(n.points || [])}" fill="none" stroke="${color(n.color, '#1f2937')}" stroke-width="${n.stroke || 3}" stroke-linecap="round" stroke-linejoin="round"/>${n.tip ? drawTips(n) : ''}`); break;
+        case 'icon': body = mirrored(n, `<svg width="${n.w}" height="${n.h}" viewBox="0 0 24 24" fill="none" stroke="${color(n.color, '#1f2937')}" stroke-width="${n.stroke || 2}" stroke-linecap="round" stroke-linejoin="round">${safeIcon(n.icon)}</svg>`); break;
         case 'chart': body = chartOf(n); break;
         case 'table': body = tableSvg(n, scope); break;
         case 'page': body = pageSvg(n, scope, ctx); break;
@@ -325,9 +348,9 @@ export const sceneSvg = (data: Pick<CanvasData, 'nodes' | 'edges'>, box: Rect, c
     const edges = data.edges.filter(e => by.has(e.from) && by.has(e.to) && (!only || (only.has(e.from) && only.has(e.to))));
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${num(size.w)}" height="${num(size.h)}" viewBox="${num(box.x)} ${num(box.y)} ${num(box.w)} ${num(box.h)}">${css ? `<style>${css}</style>` : ''}${background ? `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${color(background, '#ffffff')}"/>` : ''}${shown.filter(n => n.kind === 'frame').map(n => place(n, nodeSvg(n, ctx))).join('')}${edges.map(e => edgeSvg(e, by.get(e.from)!, by.get(e.to)!, undefined, background)).join('')}${shown.filter(n => n.kind !== 'frame').map(n => place(n, nodeSvg(n, ctx))).join('')}</svg>`;
 };
-export const familiesOf = (nodes: CanvasNode[]) => [...new Set([...nodes.flatMap(n => [n.font || '', ...(n.rich || []).flatMap(para => para.runs.map(run => run.f || ''))]).filter(Boolean), 'Nunito', ...(nodes.some(n => ['page', 'media'].includes(n.kind)) ? ['Inter'] : [])])];
+export const familiesOf = (nodes: CanvasNode[]) => [...new Set([...nodes.flatMap(n => [n.font || '', ...(n.rich || []).flatMap(para => para.runs.map(run => run.f || '')), ...Object.values(n.table?.cells || {}).map(cell => cell.font || '')]).filter(Boolean), 'Nunito', ...(nodes.some(n => ['page', 'media'].includes(n.kind)) ? ['Inter'] : [])])];
 export const prepareText = async (nodes: CanvasNode[]) => { await loadFonts(familiesOf(nodes)); forgetLayouts.version++; };
-export const imagesOf = (nodes: CanvasNode[]) => [...new Set(nodes.flatMap(n => [n.src, n.bgImage, n.qr?.logo, n.media?.poster, ...(n.mosaic?.items.map(item => item.src) || []), n.media?.type === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(n.media.src)}/hqdefault.jpg` : undefined]).filter((src): src is string => Boolean(src)))];
+export const imagesOf = (nodes: CanvasNode[]) => [...new Set(nodes.flatMap(n => [n.src, ...(n.img?.prints?.map(p => p.src) || []), n.img?.finish !== 'flat' && mockupOf(n.img?.frame) ? lightOf(mockupOf(n.img?.frame)!.id) : undefined, n.bgImage, n.qr?.logo, n.media?.poster, ...(n.mosaic?.items.map(item => item.src) || []), n.media?.type === 'youtube' ? `https://i.ytimg.com/vi/${youtubeId(n.media.src)}/hqdefault.jpg` : undefined]).filter((src): src is string => Boolean(src)))];
 
 const asDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
 const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';

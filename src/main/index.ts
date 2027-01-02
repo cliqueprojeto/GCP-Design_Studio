@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import type { AiProvider, AiRequest, AiSettings, AppInfo, Channel, ListRequest, Settings, StudioEvent, UpdateInfo, WriteOp } from '../shared/bridge';
-import { invoke as askAi, listModels, probe, PROVIDERS, ready as aiReady, type Target } from './ai';
+import type { AiProvider, AiRequest, AiSettings, AppInfo, Channel, ListRequest, Settings, StudioEvent, UpdateInfo, VoiceRequest, WriteOp } from '../shared/bridge';
+import { invoke as askAi, listModels, probe, PROVIDERS, ready as aiReady, speak, type Target } from './ai';
 import { describe, keepCopy, openTarget, type LinkTools } from './links';
 import { readBackup, writeBackup } from './backup';
 import { Connector } from './connector';
@@ -51,6 +51,8 @@ const ask = async (event: StudioEvent, payload: object, ms = 60_000): Promise<an
 const desk: Desk = {
     store,
     room: { read: async id => (win && uiReady ? ask('room:read', { id }) : null), commit: async (id, next) => { await ask('room:commit', { id, next }); }, render: (content, slide) => ask('room:render', { content, slide }) },
+    files: { save: (path, bytes) => saveMedia(media, path, bytes) },
+    speak: async (text, voice, manner) => { const { model: _m, ...t } = await target('gemini'); return speak(t, { text, voice, manner }); },
     open: id => { void ensureWindow(true).then(() => { show(); send('deck:open', id); }); },
     name: () => settings.value.name,
 };
@@ -150,6 +152,14 @@ const handlers: Record<Channel, (...args: any[]) => unknown> = {
     'db:write': (ops: WriteOp[]) => store.write(ops),
     'media:save': (path: string, bytes: ArrayBuffer, more?: boolean) => saveMedia(media, path, new Uint8Array(bytes), more === true),
     'ai:invoke': async (request: AiRequest) => { const out = await attempt(async () => askAi(await target(), request)); return 'error' in out ? out : { text: out.value }; },
+    // A amostra de cada voz é pedida uma vez e fica guardada no computador.
+    'ai:voice': (request: VoiceRequest) => attempt(async () => {
+        const kept = request.sample && /^[A-Za-z]+$/.test(request.voice) ? join(app.getPath('userData'), 'vozes', `${request.voice}.wav`) : '';
+        if (kept && existsSync(kept)) return { audio: (await readFile(kept)).toString('base64'), mimeType: 'audio/wav' };
+        const { model: _m, ...t } = await target('gemini'), out = await speak(t, request);
+        if (kept && out.mimeType === 'audio/wav') { mkdirSync(join(app.getPath('userData'), 'vozes'), { recursive: true }); await writeFile(kept, Buffer.from(out.audio, 'base64')).catch(() => undefined); }
+        return out;
+    }),
     'ai:settings': aiSettings,
     'ai:save': (patch: any) => attempt(() => saveAi(patch)),
     'ai:models': (p: AiProvider) => attempt(async () => { const { model: _m, ...t } = await target(p); return listModels(t); }),

@@ -7,6 +7,7 @@ import { bundle, cornerOf, defaultSize, inkOf, parasOf, rasterize, sceneSvg, see
 import { formatOf } from './formats';
 import { boundsOf, edgeGeom, slideItems, slidesToPresent, type Rect } from './geometry';
 import { isHex, mix, readable } from './palette';
+import { pageLinkHref } from '../../Docs/page/pageLinks';
 import { shapePath } from './shapes';
 import { slideMarkup } from './Thumb';
 import type { CanvasData, CanvasNode, Run } from './types';
@@ -16,10 +17,10 @@ interface Options { /** Nos arquivos vetoriais: só o slide de `frame`. */ singl
 const blobOf = (canvas: HTMLCanvasElement, type = 'image/png', quality?: number) => new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('IMAGEM'))), type, quality));
 const hex = (value: string | undefined, fallback = '1F2937') => (isHex(value) ? value.slice(1).toUpperCase() : fallback);
 const slideNodesOf = (data: CanvasData, frame: CanvasNode) => (data.nodes.some(n => n.kind === 'frame') ? slideItems(data.nodes, frame) : data.nodes.filter(n => n.x + n.w > frame.x && n.x < frame.x + frame.w && n.y + n.h > frame.y && n.y < frame.y + frame.h));
-import { fileUrl } from '../../../../../app/editor/links';
 /** Número do slide de destino, a partir de 1. */
+import { fileUrl } from '../../../../../app/editor/links';
 const slideLink = (n: CanvasNode, slides: CanvasNode[]) => (n.link?.type === 'slide' ? slides.findIndex(f => f.id === n.link!.target) + 1 : 0);
-const webLink = (n: CanvasNode) => (n.link?.type === 'file' ? fileUrl(n.link) : n.link?.target && (n.link.type === 'url' || n.link.type === 'email') ? (n.link.type === 'email' ? `mailto:${n.link.target}` : /^(https?:|mailto:|tel:)/i.test(n.link.target) ? n.link.target : `https://${n.link.target}`) : n.media?.type === 'youtube' ? n.media.src : '');
+const webLink = (n: CanvasNode) => (n.link?.type === 'file' ? fileUrl(n.link) : n.link?.type === 'page' && n.link.target ? pageLinkHref(n.link.target) : n.link?.target && (n.link.type === 'url' || n.link.type === 'email') ? (n.link.type === 'email' ? `mailto:${n.link.target}` : /^(https?:|mailto:|tel:)/i.test(n.link.target) ? n.link.target : `https://${n.link.target}`) : n.media?.type === 'youtube' ? n.media.src : '');
 /** Medida de papel sai com 300 pontos por polegada; rede social, no tamanho exato; tela, em Full HD ou mais. */
 const pngWidth = (f: Rect) => { const group = formatOf(f)?.group, side = Math.max(f.w, f.h); return Math.round(f.w * (group === 'redes' ? 1 : !group || group === 'telas' ? Math.max(1, 1920 / f.w) : Math.min(300 / 96, 7000 / side))); };
 const pdfWidth = (f: Rect) => Math.round(Math.min(Math.max(2200, f.w * 1.6), 6000, (7500 * f.w) / f.h));
@@ -89,13 +90,13 @@ export const buildDeckPptx = async (title: string, data: CanvasData, pages?: Map
                 const extra = place.w * 0.02, align = n.align || 'left';
                 slide.addText(runs(n) as any, { ...place, x: place.x - (align === 'center' ? extra / 2 : align === 'right' ? extra : 0), w: place.w + extra, ...words(n), margin: pt(back?.pad || 0), valign: n.valign || 'top', transparency: soft(n), ...more, objectName: name } as any); continue;
             }
-            if (n.kind === 'shape' || n.kind === 'note' || (n.kind === 'button' && (!n.button || ['solid', 'gradient', 'soft', 'outline'].includes(n.button.variant)))) {
+            if ((n.kind === 'shape' && !(n.flip && n.text?.trim())) || n.kind === 'note' || (n.kind === 'button' && (!n.button || ['solid', 'gradient', 'soft', 'outline'].includes(n.button.variant)))) {
                 const w = place.w, h = place.h, lib = n.shape === 'lib', poly = n.shape === 'poly' && n.poly, custom = n.kind === 'shape' && (lib || poly), pill = n.kind === 'button' && !['square', 'rounded'].includes(n.button?.shape || ''), radius = n.kind === 'button' ? (pill ? Math.min(w, h) / 2 : n.button?.shape === 'rounded' ? 14 * k : 4 * k) : n.kind === 'note' ? 0 : cornerOf(n) * k;
                 const kind = custom ? 'custGeom' : n.kind === 'shape' && NATIVE[n.shape || ''] ? NATIVE[n.shape!] : radius > 0.005 ? 'roundRect' : 'rect', variant = n.kind === 'button' ? n.button?.variant || 'gradient' : '', graded = n.fill === 'gradient' || variant === 'gradient', color = hex(n.color, '7C3AED');
                 const fill = seen(n.color) && variant !== 'outline' ? { fill: { color, transparency: Math.round(100 - (100 - (variant === 'soft' ? 84 : n.alpha !== undefined ? 0 : n.fill === 'glass' ? 68 : 0)) * (n.alpha ?? 1) * (n.opacity ?? 1)) } } : {};
                 const line = variant === 'outline' ? { line: { color, width: 1.5 } } : n.strokeW && seen(n.strokeColor) ? { line: { color: hex(n.strokeColor), width: pt(n.strokeW), transparency: Math.round(100 - 100 * (n.strokeAlpha ?? 1) * (n.opacity ?? 1)), dashType: n.strokeDash === 'dashed' ? 'dash' : n.strokeDash === 'dotted' ? 'sysDot' : 'solid' } } : {};
                 const points = custom ? (poly ? (() => { const v = n.poly!.trim().split(/[\s,]+/).map(Number), out: Record<string, unknown>[] = []; for (let i = 0; i + 1 < v.length; i += 2) out.push({ x: (v[i] / 100) * w, y: (v[i + 1] / 100) * h, ...(i ? {} : { moveTo: true }) }); return [...out, { close: true }]; })() : pointsOf(shapePath(n.lib, n.w, n.h), k)) : undefined;
-                const options = { ...place, ...(kind === 'roundRect' ? { rectRadius: Math.min(radius, Math.min(w, h) / 2) } : {}), ...(points ? { points } : {}), ...fill, ...line, ...shade(n), objectName: name };
+                const options = { ...place, ...(n.flip ? { flipH: n.flip.includes('x'), flipV: n.flip.includes('y') } : {}), ...(kind === 'roundRect' ? { rectRadius: Math.min(radius, Math.min(w, h) / 2) } : {}), ...(points ? { points } : {}), ...fill, ...line, ...shade(n), objectName: name };
                 const text = n.kind === 'button' ? { ...n, kind: 'shape' as const, text: n.text || 'Botão', bold: true, textColor: n.textColor || (variant === 'soft' || variant === 'outline' ? n.color : readable(n.color)), fontSize: n.fontSize || Math.min(20, n.h * 0.36) } : n;
                 if (text.text?.trim()) slide.addText(runs(text) as any, { ...options, ...words(n), shape: kind, margin: n.shape === 'ellipse' || n.shape === 'diamond' ? 0 : pt(10), valign: n.valign || (n.kind === 'note' ? 'top' : 'middle') } as any); else slide.addShape(kind as any, options as any);
                 if (graded) marks.push({ slide: index, name, from: color, to: hex(n.color2, '22D3EE') });
@@ -110,12 +111,12 @@ export const buildDeckPptx = async (title: string, data: CanvasData, pages?: Map
                 continue;
             }
             if (n.kind === 'table' && n.table?.columns.length && !n.rot) {
-                const t = n.table, { xs, ys, cells } = tableLayout(n), rows: unknown[][] = ys.slice(1).map(() => []), lineColor = hex(t.line, 'C9CEDB'), none = { type: 'none' }, solid = { type: 'solid', pt: 0.5, color: lineColor }, look = t.look || 'lines', head = hex(n.color, '4F46E5');
-                cells.forEach(cell => { const band = look === 'bands' && !cell.head && (cell.r - (t.noHead ? 0 : 1)) % 2 === 1, fill = cell.bg ? { color: hex(cell.bg) } : cell.last ? { color: head, transparency: 86 } : band ? { color: head, transparency: 93 } : undefined, line = look === 'grid' ? solid : look === 'lines' ? solid : none; rows[cell.r].push({ text: cell.text, options: { fontFace: n.font || 'Nunito', fontSize: pt(cell.size), bold: cell.bold, italic: cell.italic, color: hex(cell.color), align: cell.align, valign: 'middle', ...(cell.cs > 1 ? { colspan: cell.cs } : {}), ...(cell.rs > 1 ? { rowspan: cell.rs } : {}), ...(fill ? { fill } : {}), border: look === 'grid' ? [solid, solid, solid, solid] : [none, none, cell.head && look === 'clean' ? { type: 'solid', pt: 1.5, color: head } : line, none] } }); });
+                const t = n.table, { xs, ys, cells } = tableLayout(n), rows: unknown[][] = ys.slice(1).map(() => []), lineColor = hex(t.line, 'C9CEDB'), none = { type: 'none' }, space = t.gap ? { type: 'solid', pt: pt(t.gap), color: hex(frame.color, 'FFFFFF') } : null, R = ys.length - 1, C = xs.length - 1, solid = { type: 'solid', pt: 0.5, color: lineColor }, look = t.look || 'lines', head = hex(n.color, '4F46E5');
+                cells.forEach(cell => { const band = look === 'bands' && !cell.head && (cell.r - (t.noHead ? 0 : 1)) % 2 === 1, fill = cell.bg ? { color: hex(cell.bg) } : cell.last ? { color: head, transparency: 86 } : band ? { color: head, transparency: 93 } : undefined, line = look === 'grid' ? solid : look === 'lines' ? solid : none; rows[cell.r].push({ text: cell.text, options: { fontFace: cell.font || n.font || 'Nunito', fontSize: pt(cell.size), bold: cell.bold, italic: cell.italic, color: hex(cell.color), align: cell.align, valign: 'middle', ...(cell.cs > 1 ? { colspan: cell.cs } : {}), ...(cell.rs > 1 ? { rowspan: cell.rs } : {}), ...(fill ? { fill } : {}), border: space ? [cell.r ? space : none, cell.c + cell.cs < C ? space : none, cell.r + cell.rs < R ? space : none, cell.c ? space : none] : look === 'grid' ? [solid, solid, solid, solid] : [none, none, cell.head && look === 'clean' ? { type: 'solid', pt: 1.5, color: head } : line, none] } }); });
                 slide.addTable(rows as any, { ...at(n), colW: xs.slice(1).map((x, i) => (x - xs[i]) * k), rowH: ys.slice(1).map((y, i) => (y - ys[i]) * k), margin: 0.06 } as any); continue;
             }
             const p = n.points;
-            if (n.kind === 'draw' && p?.length === 4 && !n.rot) { const box = { x: n.x + Math.min(p[0], p[2]), y: n.y + Math.min(p[1], p[3]), w: Math.abs(p[2] - p[0]), h: Math.abs(p[3] - p[1]) }; slide.addShape(deck.ShapeType.line, { ...at(box), w: box.w * k, h: box.h * k, flipH: p[2] < p[0], flipV: p[3] < p[1], line: { color: hex(n.color), width: pt(n.stroke || 3), transparency: soft(n), ...(n.tip ? { endArrowType: 'triangle' } : {}), ...(n.tip === 'both' ? { beginArrowType: 'triangle' } : {}) } } as any); continue; }
+            if (n.kind === 'draw' && p?.length === 4 && !n.rot && !n.flip) { const box = { x: n.x + Math.min(p[0], p[2]), y: n.y + Math.min(p[1], p[3]), w: Math.abs(p[2] - p[0]), h: Math.abs(p[3] - p[1]) }; slide.addShape(deck.ShapeType.line, { ...at(box), w: box.w * k, h: box.h * k, flipH: p[2] < p[0], flipV: p[3] < p[1], line: { color: hex(n.color), width: pt(n.stroke || 3), transparency: soft(n), ...(n.tip ? { endArrowType: 'triangle' } : {}), ...(n.tip === 'both' ? { beginArrowType: 'triangle' } : {}) } } as any); continue; }
             const pad = 8 + (n.shadow || 0) * 2 + (n.img?.shadow ? 40 : 0) + (n.stroke || 0) + (n.effect ? n.fontSize || 22 : 0), a = ((n.rot || 0) * Math.PI) / 180, w = Math.abs(n.w * Math.cos(a)) + Math.abs(n.h * Math.sin(a)) + pad * 2, h = Math.abs(n.w * Math.sin(a)) + Math.abs(n.h * Math.cos(a)) + pad * 2, box = { x: n.x + n.w / 2 - w / 2, y: n.y + n.h / 2 - h / 2, w, h }, url = webLink(n);
             slide.addImage({ data: await picture([n], box), ...at(box), altText: n.text || n.media?.name || n.pageTitle || '', ...(slideLink(n, slides) ? { hyperlink: { slide: slideLink(n, slides) } } : url ? { hyperlink: { url } } : {}) } as any);
         }
@@ -132,6 +133,8 @@ export const buildDeckPptx = async (title: string, data: CanvasData, pages?: Map
     return { data: await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }), missing };
 };
 
+/** O slide como imagem, para virar a arte de um mockup. */
+export const slideCanvas = async (data: CanvasData, frame: CanvasNode, width = 1400): Promise<HTMLCanvasElement> => drawSlide(data, frame, await bundle([frame, ...slideNodesOf(data, frame)]), width);
 export const exportDeck = async (kind: Kind, title: string, data: CanvasData, options: Options = {}): Promise<{ missing: number }> => {
     const name = safeName(title);
     if (kind === 'pptx') { const out = await buildDeckPptx(title, data, options.pages); await downloadOrShareFile(new Blob([out.data], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), `${name}.pptx`); return { missing: out.missing }; }

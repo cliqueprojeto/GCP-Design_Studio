@@ -4,13 +4,13 @@
  */
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import ts from 'typescript';
-const SKIP = /templates\/|scenes\.ts|iconWords|aiOps|agent|workspaceAgents|contentTemplates|databaseCore|budgetReadjustment|neuro-motor|shims|projectLinkedCosts|pixQrCode|importPptx|art\.ts|fonts\.ts|draw\.ts|iconArt|pages\.ts|retouch|desk\.ts|canvasAssets|detect\.ts|film\.ts|\/strings\.ts$/;
+const SKIP = /templates\/|scenes\.ts|iconWords|aiOps|studioOps|agent|workspaceAgents|contentTemplates|databaseCore|budgetReadjustment|neuro-motor|shims|projectLinkedCosts|pixQrCode|importPptx|art\.ts|fonts\.ts|draw\.ts|iconArt|pages\.ts|retouch|desk\.ts|canvasAssets|detect\.ts|film\.ts|canvas\/LinkDialog|\/strings\.ts$/;
 const files = []; for (const root of ['src/app', 'src/engine']) for (const f of await readdir(root, { recursive: true })) if (/\.tsx?$/.test(f)) { const path = `${root}/${f}`; if (!SKIP.test(path)) files.push(path); }
 // Avisos do processo principal que aparecem na tela.
 for (const f of ['ai', 'updates', 'backup', 'deckfile', 'connector', 'extension', 'settings', 'local-vault', 'media', 'links', 'db', 'index']) files.push(`src/main/${f}.ts`);
 files.push('src/engine/components/workspace/Presentations/canvas/strings.ts');
 const found = new Map(), clean = t => t.replace(/\s+/g, ' ').trim();
-const add = (raw, file, sure) => { const t = clean(raw); if (!/\p{L}{2}/u.test(t.replace(/\{\d\}/g, '')) || t.length > 380) return; if (!sure && (!/[ À-ÿ]/.test(t) && !/^[A-ZÀ-Ý][a-zà-ÿ]+$/.test(t))) return; if (/^(https?:|[\w-]+\/|M\d|#|@|\.|var\(|linear-|rgba?\(|url\()|[{};=<>]\S*[:;]|\bpx\b.*,|^[a-z-]+( [a-z0-9:[\]./-]+)+$/.test(t.replace(/\{\d\}/g, '0'))) { if (!sure) return; } if (!found.has(t)) found.set(t, file); };
+const add = (raw, file, sure) => { const t = clean(raw); if (/^<|="/.test(t)) return; if (!/\p{L}{2}/u.test(t.replace(/\{\d\}/g, '')) || t.length > 380) return; if (!sure && (!/[ À-ÿ]/.test(t) && !/^[A-ZÀ-Ý][a-zà-ÿ]+$/.test(t))) return; if (/^(https?:|[\w-]+\/|M\d|#|@|\.|var\(|linear-|rgba?\(|url\()|[{};=<>]\S*[:;]|\bpx\b.*,|^[a-z-]+( [a-z0-9:[\]./-]+)+$/.test(t.replace(/\{\d\}/g, '0'))) { if (!sure) return; } if (!found.has(t)) found.set(t, file); };
 const template = n => { let i = 0; return n.head.text + n.templateSpans.map(s => `{${i++}}${s.literal.text}`).join(''); };
 const NOATTR = /^(className|d|viewBox|style|key|id|type|role|href|src|fill|stroke|transform|points|rel|target|allow|accept|name|value|htmlFor|inputMode|autoComplete|referrerPolicy|transform|kind)$/;
 for (const file of files) {

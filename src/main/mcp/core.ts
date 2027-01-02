@@ -9,6 +9,10 @@ export interface Desk {
     store: Store;
     /** Apresentação aberta em alguma janela, com o que ainda não foi gravado. */
     room: { read: (id: string) => Promise<any | null>; commit: (id: string, next: any) => Promise<void>; render: (data: any, slide: number) => Promise<string> };
+    /** Pasta de mídias: devolve o endereço que o editor usa. */
+    files: { save: (path: string, bytes: Uint8Array) => Promise<string> };
+    /** Voz por IA, com a chave da pessoa. */
+    speak: (text: string, voice: string, manner: string) => Promise<{ audio: string; mimeType: string }>;
     open: (id: string) => void;
     name: () => string;
 }

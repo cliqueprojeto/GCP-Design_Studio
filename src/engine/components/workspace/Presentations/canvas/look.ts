@@ -1,5 +1,5 @@
 /** Fundo dos slides: cores e degradês prontos e ajuste do texto para continuar legível. */
-import { contentOf, within } from './geometry';
+import { boundsOf, contentOf, within } from './geometry';
 import { contrast, ensure, fromHsl, hsl, isHex, mix, readable, styleOf } from './palette';
 import type { CanvasData, CanvasNode, DeckStyle, TextBack } from './types';
 
@@ -58,7 +58,7 @@ export const giveLook = (from: CanvasNode, n: CanvasNode): CanvasNode => {
     else if (n.kind === 'text' && written) Object.assign(next, from.textColor ? { color: from.textColor, role: from.textRole } : {});
     else if (!TEXTS.includes(n.kind) || !TEXTS.includes(from.kind)) { if (!['image', 'text', 'table', 'mosaic'].includes(n.kind) && !['image', 'text', 'mosaic'].includes(from.kind)) copy(['color', 'role'], false); } else copy(FILL);
     if (same && n.kind === 'image') { next.img = { ...n.img }; PHOTO.forEach(k => { next.img[k] = (from.img as any)?.[k]; }); }
-    if (same && n.table && from.table) next.table = { ...n.table, look: from.table.look, line: from.table.line }; if (same && n.chart && from.chart) next.chart = { ...n.chart, colors: from.chart.colors, vary: from.chart.vary, grid: from.chart.grid, legend: from.chart.legend, labels: from.chart.labels };
+    if (same && n.table && from.table) next.table = { ...n.table, look: from.table.look, line: from.table.line, gap: from.table.gap }; if (same && n.chart && from.chart) next.chart = { ...n.chart, colors: from.chart.colors, vary: from.chart.vary, grid: from.chart.grid, legend: from.chart.legend, labels: from.chart.labels };
     if (same && n.mosaic && from.mosaic) next.mosaic = { ...n.mosaic, gap: from.mosaic.gap, edge: from.mosaic.edge, radius: from.mosaic.radius, mask: from.mosaic.mask }; if (same && n.qr && from.qr) next.qr = { ...n.qr, dot: from.qr.dot, eye: from.qr.eye, eyeColor: from.qr.eyeColor, bg: from.qr.bg, tint: from.qr.tint };
     return next;
 };
@@ -66,3 +66,16 @@ export const giveLook = (from: CanvasNode, n: CanvasNode): CanvasNode => {
 export const giveColor = (n: CanvasNode, color: string): CanvasNode => (n.kind === 'image' ? { ...n, img: { ...n.img, ...(n.img?.frame ? { frameColor: color } : { borderColor: color, border: n.img?.border || 6 }) } } : { ...n, color, role: undefined, ...(n.kind === 'text' ? { rich: n.rich?.map(p => ({ ...p, runs: p.runs.map(r => ({ ...r, c: undefined })) })) } : { fill: n.fill === 'gradient' ? undefined : n.fill }) });
 /** Fundo da caixa de texto. A folga cresce para fora: o texto não sai do lugar. */
 export const giveBack = (n: CanvasNode, patch: Partial<TextBack> | null): CanvasNode => { const back = patch ? { color: 'transparent', pad: 14, radius: 8, ...n.back, ...patch } : undefined, empty = !back || (back.color === 'transparent' && !(back.lineW && back.line)), d = (empty ? 0 : back!.pad || 0) - (n.back?.pad || 0); return { ...n, back: empty ? undefined : back, x: n.x - d, y: n.y - d, w: n.w + d * 2, h: n.h + d * 2 }; };
+
+// ---------------------------------------------------------------- inverter e cores do desenho
+/** Espelha os elementos. Vários de uma vez são espelhados como um conjunto: cada um troca de lado. */
+export const flipNodes = (nodes: CanvasNode[], axis: 'x' | 'y'): CanvasNode[] => {
+    const box = nodes.length > 1 ? boundsOf(nodes) : null, other = axis === 'x' ? 'y' : 'x';
+    return nodes.map(n => {
+        const at = box ? { [axis]: axis === 'x' ? box.x * 2 + box.w - n.x - n.w : box.y * 2 + box.h - n.y - n.h, ...(n.rot ? { rot: -n.rot } : {}) } : {}, next = { ...n, ...at } as CanvasNode;
+        if (n.kind === 'image') { const key = axis === 'x' ? 'flipX' : 'flipY'; return { ...next, img: { ...n.img, [key]: n.img?.[key] ? undefined : true } }; }
+        if (!['shape', 'icon', 'draw'].includes(n.kind)) return next;
+        const has = Boolean(n.flip?.includes(axis)), keep = Boolean(n.flip?.includes(other)), x = axis === 'x' ? !has : keep, y = axis === 'y' ? !has : keep;
+        return { ...next, flip: x && y ? 'xy' : x ? 'x' : y ? 'y' : undefined };
+    });
+};

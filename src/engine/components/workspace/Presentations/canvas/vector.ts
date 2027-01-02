@@ -3,7 +3,7 @@
  * As letras viram curvas a partir das fontes do sistema, na posição exata em que o navegador as desenhou.
  */
 import { create, type Font } from 'fontkit';
-import { fontFile } from './fonts';
+import { customUrls, fontFile } from './fonts';
 import { rasterize } from './draw';
 
 const NS = 'http://www.w3.org/2000/svg', XLINK = 'http://www.w3.org/1999/xlink';
@@ -24,17 +24,19 @@ const vary = (font: Font, id: number) => {
     else if (glyph.points) processor.transformPoints(id, [...glyph.points, ...ends]);
 };
 const opened = new Map<string, Promise<{ font: Font; thin: boolean } | null>>();
-const openFont = (family: string, bold: boolean) => {
-    const key = `${family}|${bold}`;
+const openFont = (family: string, bold: boolean, url = '') => {
+    const key = `${family}|${bold}|${url}`;
     if (!opened.has(key)) opened.set(key, (async () => {
         try {
-            const file = fontFile(family, bold); if (!file) return null;
+            const file = url ? { url, bold: true } : fontFile(family, bold); if (!file) return null;
             const bytes = new Uint8Array(await (await fetch(file.url)).arrayBuffer()), base = create(bytes as never) as Font, axes = (base as unknown as Inner).variationAxes?.wght; if (axes) setWeight(base, bold);
             return { font: base, thin: bold && !axes && !file.bold };
         } catch (error) { console.warn('[Apresentações] fonte em curvas', family, error); opened.delete(key); return null; }
     })());
     return opened.get(key)!;
 };
+/** Letra que falta: outro arquivo da mesma fonte ou a Noto Sans. */
+const spareFor = async (family: string, bold: boolean, code: number) => { for (const url of customUrls(family)) { const other = await openFont(family, bold, url); if (other?.font.hasGlyphForCodePoint(code)) return other; } return openFont('Noto Sans', bold); };
 const KEEP = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linejoin', 'paint-order', 'opacity', 'transform', 'vector-effect', 'filter', 'clip-path'];
 /** Troca os textos por curvas. O que não existir na fonte continua como texto. */
 const outlineTexts = async (root: SVGSVGElement) => {
@@ -50,7 +52,7 @@ const outlineTexts = async (root: SVGSVGElement) => {
         const total = gauge.getNumberOfChars(); let d = '', lost = false, at = 0;
         for (const letter of content) {
             const i = at; at += letter.length; if (i >= total) break; if (!letter.trim()) continue;
-            const code = letter.codePointAt(0)!, spare = main.font.hasGlyphForCodePoint(code) ? main : await openFont('Noto Sans', bold);
+            const code = letter.codePointAt(0)!, spare = main.font.hasGlyphForCodePoint(code) ? main : await spareFor(family, bold, code);
             if (!spare?.font.hasGlyphForCodePoint(code)) { lost = true; break; }
             const p = gauge.getStartPositionOfChar(i), turn = (gauge.getRotationOfChar(i) * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), k = size / spare.font.unitsPerEm, lean = italic ? 0.2 : 0;
             const glyph = spare.font.glyphForCodePoint(code); vary(spare.font, glyph.id);
@@ -112,6 +114,8 @@ const plainImages = async (root: SVGSVGElement) => { for (const image of [...roo
 /** Desenho pronto para entrar em uma página de PDF, sem nada que o formato não represente. */
 export const pdfDrawing = async (svg: string): Promise<{ root: SVGSVGElement; done: () => void }> => {
     const { host, root } = mount(svg); host.style.visibility = 'visible';
+    // Estampa repetida: no PDF, cada cópia precisa existir de verdade.
+    root.querySelectorAll('use').forEach(use => { const from = root.querySelector(`#${CSS.escape((use.getAttribute('href') || '').slice(1))}`); if (!from) return; const g = from.cloneNode(true) as SVGGElement; g.removeAttribute('id'); g.setAttribute('transform', `translate(${use.getAttribute('x') || 0} ${use.getAttribute('y') || 0})`); use.replaceWith(g); });
     await outlineTexts(root); await plainImages(root);
     const shadows = new Set([...root.querySelectorAll('feDropShadow')].map(el => el.parentElement!.id)); plainShadows(root, true);
     // Degradê que some aos poucos também não tem par no PDF: só esse pedaço vira imagem.

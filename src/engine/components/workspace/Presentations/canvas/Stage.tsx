@@ -7,8 +7,10 @@ import { fontStack } from './fonts';
 import { autoSides, boundsOf, contentOf, edgeGeom, edgePath, frameAt, framesOf, guidesAt, nearestSide, opposite, resizeBox, sidePoint, SIDES, slideName, smartSnap, strokePath, within, type Gap, type Guide, type Point, type Rect, makeRoom } from './geometry';
 import { MeasureLayer, measureNow, setMeasure, snapLines, snapPoint } from './Measure';
 import { isDark, isHex } from './palette';
-import { cellOf, mosaicLayout, photoBox, slotAt, stretchView, viewOf } from './photo';
+import { cellOf, isLoosePhoto, mosaicLayout, photoBox, slotAt, stretchView, viewOf } from './photo';
 import { FramingLayer, MosaicLayer, type Framing } from './PhotoTools';
+import { mockupOf } from './mockups';
+import { PrintLayer } from './PrintTools';
 import { fillEditor, readEditor } from './rich';
 import { PeerMarks } from './Presence';
 import type { CanvasRoom, Peer } from './room';
@@ -186,7 +188,7 @@ export const Stage = forwardRef<StageApi, Props>(({ room, data, ctx, frame, sel,
         const carried = new Set(ids); before.nodes.filter(f => f.kind === 'frame' && ids.has(f.id)).forEach(f => contentOf(before.nodes, f).forEach(item => carried.add(item.id)));
         const moving = before.nodes.filter(item => carried.has(item.id) && !item.locked);
         let copy = false, moved = false, last = before, slot: Framing | null = null;
-        const photo = moving.length === 1 && moving[0].kind === 'image' && moving[0].src ? moving[0] : null, ghosts = new Map(moving.map(item => [item.id, uid('n')]));
+        const photo = moving.length === 1 && isLoosePhoto(moving[0]) ? moving[0] : null, ghosts = new Map(moving.map(item => [item.id, uid('n')]));
         const others = shown.filter(item => !carried.has(item.id) && !item.rot), pages = frames.filter(item => !carried.has(item.id)), area = boundsOf(moving), lines = snapLines(ruled, ruled?.guides);
         track(ev => {
             if (pinch.current || !area) return;
@@ -197,7 +199,7 @@ export const Stage = forwardRef<StageApi, Props>(({ room, data, ctx, frame, sel,
             if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
             // Solto, anda em medidas inteiras; de perto, em décimos.
             const zoom = live.current.camera.zoom, step = ev.ctrlKey || ev.metaKey || zoom >= 2 ? 0.1 : 1; let fixedX = false, fixedY = false;
-            slot = photo && !copy ? slotAt(shown, p, true, photo.id) : null; setDropOn(slot);
+            slot = photo && !copy ? slotAt([...frames, ...shown.filter(item => item.kind !== 'frame')], p, true, photo.id) : null; setDropOn(slot);
             if (slot) { setGuides([]); setGaps([]); } else if (!ev.ctrlKey && !ev.metaKey && measureNow().smart) { const snap = smartSnap({ ...area, x: area.x + dx, y: area.y + dy }, others, pages, 5 / live.current.camera.zoom, lines); dx += snap.dx; dy += snap.dy; fixedX = Boolean(snap.dx) || snap.guides.some(g => g.axis === 'x') || snap.gaps.some(g => g.same && g.axis === 'x'); fixedY = Boolean(snap.dy) || snap.guides.some(g => g.axis === 'y') || snap.gaps.some(g => g.same && g.axis === 'y'); setGuides(snap.guides); setGaps(measureNow().always ? snap.gaps : snap.gaps.filter(g => g.same)); } else { setGuides([]); setGaps([]); }
             if (!fixedX && !(ev.shiftKey && !dx)) dx = Math.round((area.x + dx) / step) * step - area.x; if (!fixedY && !(ev.shiftKey && !dy)) dy = Math.round((area.y + dy) / step) * step - area.y;
             const at = new Set(moving.map(item => item.id)), fine = (v: number) => Math.round(v * 1000) / 1000, shift = (item: CanvasNode) => ({ ...item, x: fine(item.x + dx), y: fine(item.y + dy) });
@@ -235,7 +237,7 @@ export const Stage = forwardRef<StageApi, Props>(({ room, data, ctx, frame, sel,
                     if (text) { if (corner) next = { ...next, fontSize: Math.max(6, Math.round((n.fontSize || 22) * kx * 10) / 10), rich: n.rich?.map(para => ({ ...para, before: para.before && para.before * kx, runs: para.runs.map(run => (run.z ? { ...run, z: Math.round(run.z * kx * 10) / 10 } : run)) })) }; if (!sy || corner) { next.h = textHeight(next); } }
                     if (text && corner && n.back) next.back = { ...n.back, pad: (n.back.pad || 0) * kx, radius: (n.back.radius || 0) * kx };
                     if (n.points) next.points = n.points.map((v, i) => v * (i % 2 ? ky : kx));
-                    if (n.kind === 'image' && n.src && n.img?.nw && n.img.fit !== 'contain' && !(corner && keep !== ev.shiftKey)) next.img = { ...n.img, crop: stretchView(viewOf(n.img, photoBox(n)), photoBox(n), photoBox(next), center ? 0 : sx, center ? 0 : sy) };
+                    if (n.kind === 'image' && n.src && !mockupOf(n.img?.frame) && n.img?.nw && n.img.fit !== 'contain' && !(corner && keep !== ev.shiftKey)) next.img = { ...n.img, crop: stretchView(viewOf(n.img, photoBox(n)), photoBox(n), photoBox(next), center ? 0 : sx, center ? 0 : sy) };
                     const shift = center ? { x: 0, y: 0 } : spin({ x: ((next.w - from.w) * (sx || 0)) / 2, y: ((next.h - from.h) * (sy || (text ? 1 : 0))) / 2 }, rot);
                     return { ...next, x: from.x + from.w / 2 + shift.x - next.w / 2, y: from.y + from.h / 2 + shift.y - next.h / 2 };
                 }
@@ -361,7 +363,7 @@ export const Stage = forwardRef<StageApi, Props>(({ room, data, ctx, frame, sel,
             }
             cancelAnimationFrame(motion.current); setCamera({ ...c, x: c.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX), y: c.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) }); } };
         el.addEventListener('wheel', wheel, { passive: false });
-        const key = (e: KeyboardEvent) => { if (e.code !== 'Space' || (e.target as HTMLElement).closest?.('input,textarea,select,button,[contenteditable="true"]')) return; space.current = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); setGrab(space.current); };
+        const key = (e: KeyboardEvent) => { if (e.code !== 'Space' || el.closest('[inert]') || (e.target as HTMLElement).closest?.('input,textarea,select,button,[contenteditable="true"]')) return; space.current = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); setGrab(space.current); };
         window.addEventListener('keydown', key); window.addEventListener('keyup', key);
         return () => { el.removeEventListener('wheel', wheel); window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); cancelAnimationFrame(motion.current); };
     }, [zoomAt, setCamera]);
@@ -407,7 +409,8 @@ export const Stage = forwardRef<StageApi, Props>(({ room, data, ctx, frame, sel,
                 <MeasureLayer snaps={guides} frame={ruled} guides={trial ? [...(ruled?.guides || []), trial] : ruled?.guides || []} camera={camera} size={area} items={shown.filter(n => !n.rot && !sel.has(n.id))} picked={frameBox || null} gaps={busy ? gaps : null} between={between} onGap={onGap} onGuides={setGuidesOf} toWorld={toWorld} readOnly={readOnly} busy={busy} />
                 {grid && at && <TableLayer key={grid.id} node={grid} zoom={camera.zoom} at={at} room={room} paper={paper} cells={cells} setCells={setCells} onMenu={p => onMenu(p, [grid.id])} onMove={e => dragNodes(e, grid)} />}
                 {mosaic && <MosaicLayer node={mosaic} camera={camera} room={room} cell={part} onCell={setPart} toWorld={toWorld} busy={busy} />}
-                {framed && !readOnly && <FramingLayer key={`${framing!.id}-${framing!.cell}`} node={framed} cell={framing!.cell} camera={camera} room={room} size={area} onDone={() => setFraming(null)} />}
+                {framed && !readOnly && framed.kind === 'image' && mockupOf(framed.img?.frame) && <PrintLayer key={framed.id} node={framed} camera={camera} room={room} size={area} onDone={() => setFraming(null)} />}
+                {framed && !readOnly && !(framed.kind === 'image' && mockupOf(framed.img?.frame)) && <FramingLayer key={`${framing!.id}-${framing!.cell}`} node={framed} cell={framing!.cell} camera={camera} room={room} size={area} onDone={() => setFraming(null)} />}
                 {dropOn && (() => { const n = by.get(dropOn.id); if (!n) return null; const b = dropOn.cell === undefined ? { x: 0, y: 0, w: n.w, h: n.h } : mosaicLayout(n.mosaic!, n.w, n.h).cells[dropOn.cell], p = toScreen(n); return <div className="lzp still" style={{ transform: `translate(${p.x}px,${p.y}px) rotate(${n.rot || 0}deg)`, width: n.w * camera.zoom, height: n.h * camera.zoom }}><div className="lzp-cell over" style={{ left: b.x * camera.zoom, top: b.y * camera.zoom, width: b.w * camera.zoom, height: b.h * camera.zoom }} /></div>; })()}
                 {note && frameBox && at && <span className="lzs-note" style={{ left: at.x + (frameBox.w * camera.zoom) / 2, top: at.y - 34 }}>{note}</span>}
                 {resizable && frameBox && at && <div className={`lzs-handles${grid ? ' table' : ''}`} style={{ transform: `translate(${at.x}px,${at.y}px) rotate(${single?.rot || 0}deg)`, width: frameBox.w * camera.zoom, height: frameBox.h * camera.zoom }}>
@@ -417,7 +420,7 @@ export const Stage = forwardRef<StageApi, Props>(({ room, data, ctx, frame, sel,
                 </div>}
                 {(corners || tool === 'connector') && (tool === 'connector' ? shown.filter(n => n.kind !== 'draw') : [single!]).flatMap(n => SIDES.map(side => { const p = toScreen(sidePoint(n, side)), off = tool === 'connector' ? 0 : 20, shift = { t: [0, -off], r: [off, 0], b: [0, off], l: [-off, 0] }[side]; if (tool !== 'connector' && (side === 't' || side === 'b')) return null; return <button key={n.id + side} type="button" aria-label="Ligar a outro elemento" title="Arraste para ligar a outro elemento" className="lzs-anchor" style={{ left: p.x + shift[0], top: p.y + shift[1] }} onPointerDown={e => startLink(e, n, side)}><ArrowUpRight size={10} /></button>; }))}
                 {chosen.filter(n => hasLink(n.link)).map(n => { const p = toScreen({ x: n.x + n.w, y: n.y + n.h }); return <button key={n.id} type="button" className="lzs-link" style={{ left: p.x, top: p.y }} onPointerDown={e => e.stopPropagation()} onClick={() => followLink(host, n.link)} title="Abrir o link">Abrir link</button>; })}
-                {!busy && !edit && !framing && sel.size > 0 && quick && (() => { const target = frameBox || (() => { const e = data.edges.find(item => sel.has(item.id)); if (!e || !by.has(e.from) || !by.has(e.to)) return null; const g = edgeGeom(e, by.get(e.from)!, by.get(e.to)!); return { x: Math.min(g.p1.x, g.p2.x), y: Math.min(g.p1.y, g.p2.y), w: Math.abs(g.p2.x - g.p1.x), h: Math.abs(g.p2.y - g.p1.y) }; })(); if (!target || (slides && single?.kind === 'frame')) return null; const p = toScreen(target), width = box.current?.clientWidth || 900, height = box.current?.clientHeight || 600, lift = grid ? 24 : 0, above = p.y > 62 + lift, below = p.y + target.h * camera.zoom + 58 + lift; return <div className="lz-quick" style={{ left: Math.max(150, Math.min(width - 150, p.x + (target.w * camera.zoom) / 2)), top: above ? Math.min(height - 50, p.y - 52 - lift) : Math.min(height - 48, below) }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{quick}</div>; })()}
+                {!busy && !edit && !framing && sel.size > 0 && quick && (() => { const target = frameBox || (() => { const e = data.edges.find(item => sel.has(item.id)); if (!e || !by.has(e.from) || !by.has(e.to)) return null; const g = edgeGeom(e, by.get(e.from)!, by.get(e.to)!); return { x: Math.min(g.p1.x, g.p2.x), y: Math.min(g.p1.y, g.p2.y), w: Math.abs(g.p2.x - g.p1.x), h: Math.abs(g.p2.y - g.p1.y) }; })(); if (!target || (slides && single?.kind === 'frame')) return null; const p = toScreen(target), width = box.current?.clientWidth || 900, height = box.current?.clientHeight || 600, lift = grid ? 24 : 0, above = p.y > 62 + lift, below = p.y + target.h * camera.zoom + 58 + lift; return <div className="lz-quick" ref={el => { if (el) { const half = Math.min(width / 2, el.offsetWidth / 2 + 8); el.style.left = `${Math.max(half, Math.min(width - half, p.x + (target.w * camera.zoom) / 2))}px`; } }} style={{ top: above ? Math.min(height - 50, p.y - 52 - lift) : Math.min(height - 48, below) }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{quick}</div>; })()}
                 <PeerMarks peers={peers} by={by} visible={visible} zoom={camera.zoom} toScreen={toScreen} />
                 {peers.filter(p => p.x !== undefined && (!slides || p.slide === frame?.id)).map(p => { const s = toScreen({ x: p.x!, y: p.y! }); return <div key={p.id} className="lzs-peer" style={{ transform: `translate(${s.x}px,${s.y}px)`, color: p.color }}><svg width="16" height="18" viewBox="0 0 16 18"><path d="M1 1l5.500 15 2.500-6.500L15.500 7z" fill="currentColor" stroke="#fff" /></svg><span style={{ background: p.color, color: isDark(p.color) ? '#fff' : '#111' }}>{p.name}</span></div>; })}
             </div>

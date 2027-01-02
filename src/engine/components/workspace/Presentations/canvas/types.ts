@@ -1,8 +1,9 @@
 /** Quadro livre: tela infinita com notas, formas, molduras, conectores e conteúdo do GCP. */
+import type { ColumnFormula } from './formula';
 export type Side = 't' | 'r' | 'b' | 'l';
 export type EdgeDash = 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'zigzag' | 'wave' | 'double' | 'glow';
 export type Transition = 'fly' | 'smooth' | 'fade' | 'slide' | 'none';
-export interface NodeLink { type: 'none' | 'page' | 'url' | 'email' | 'slide' | 'file'; target: string; label?: string }
+export interface NodeLink { type: 'none' | 'page' | 'url' | 'email' | /** Slide desta apresentação. */ 'slide' | /** Arquivo enviado ao Storage. */ 'file'; target: string; label?: string }
 export type ChartType = 'column' | 'bar' | 'columnGroup' | 'columnStack' | 'barStack' | 'line' | 'lines' | 'pie' | 'donut' | 'half' | 'area' | 'areaStack' | 'dots' | 'scatter' | 'radar' | 'funnel' | 'progress' | 'people' | 'kpi';
 /** De onde vêm os números, para atualizar depois. */
 export interface ChartLink { kind: 'database' | 'budget' | /** Tabela da própria apresentação: acompanha sozinho. */ 'table'; id: string; name: string; /** Campo que agrupa e campo somado; sem o segundo, conta as linhas. */ by: string; value?: string; op?: 'sum' | 'avg' | 'count'; updatedAt?: string }
@@ -10,8 +11,8 @@ export interface NodeChart { type: ChartType; title: string; format?: 'brl' | 'n
 /** Linha de medida de um slide: guia inteira num eixo ou medição entre dois pontos. Só aparece na edição. */
 export interface SlideGuide { id: string; axis?: 'x' | 'y'; at?: number; line?: [number, number, number, number]; color?: string; dash?: 'solid' | 'dashed' | 'dotted' }
 /** Aparência própria de uma célula. */
-export interface CellLook { bg?: string; bgAlpha?: number; color?: string; align?: 'left' | 'center' | 'right'; bold?: boolean; italic?: boolean; size?: number }
-export interface NodeTable { columns: string[]; rows: string[][]; right?: number[]; footer?: string[]; /** A linha de total é somada pelo sistema. */ sum?: boolean; /** Colunas que não entram na soma. */ noSum?: number[]; /** A primeira linha não é cabeçalho. */ noHead?: boolean; look?: 'lines' | 'bands' | 'grid' | 'clean'; line?: string; /** Proporções; sem elas, a largura segue o texto. */ widths?: number[]; heights?: number[]; merges?: { r: number; c: number; rs: number; cs: number }[]; /** Chave "linha:coluna". */ cells?: Record<string, CellLook> }
+export interface CellLook { bg?: string; bgAlpha?: number; color?: string; align?: 'left' | 'center' | 'right'; bold?: boolean; italic?: boolean; size?: number; /** Fonte só desta célula. */ font?: string }
+export interface NodeTable { columns: string[]; rows: string[][]; right?: number[]; footer?: string[]; /** A linha de total é somada pelo sistema. */ sum?: boolean; /** Colunas que não entram na soma. */ noSum?: number[]; /** Colunas calculadas por fórmula. */ auto?: ColumnFormula[]; /** A primeira linha não é cabeçalho. */ noHead?: boolean; look?: 'lines' | 'bands' | 'grid' | 'clean'; line?: string; /** Espaço entre as células. Zero: coladas e de cantos retos. */ gap?: number; /** Proporções; sem elas, a largura segue o texto. */ widths?: number[]; heights?: number[]; merges?: { r: number; c: number; rs: number; cs: number }[]; /** Chave "linha:coluna". */ cells?: Record<string, CellLook> }
 
 /** Divisão do mosaico: linha (r) ou coluna (c), com as proporções e, em cada parte, outra divisão ou o número da foto. */
 export interface MosaicSplit { d: 'r' | 'c'; s: number[]; k: (MosaicSplit | number)[] }
@@ -51,7 +52,7 @@ export interface CanvasNode {
     z?: number;
     color: string;
     text?: string;
-    media?: { type: 'youtube' | 'audio' | 'video'; src: string; name?: string; /** Imagem que aparece com o vídeo parado. */ poster?: string };
+    media?: { type: 'youtube' | 'audio' | 'video'; src: string; name?: string; /** Imagem que aparece com o vídeo parado. */ poster?: string; /** Toca sozinho quando o slide chega. */ auto?: boolean };
     /** Documento do GCP incorporado. O título é o do momento da inclusão e serve de reserva. */
     pageId?: string; pageTitle?: string;
     src?: string;
@@ -67,6 +68,10 @@ export interface CanvasNode {
     animDur?: number;
     /** Vazio: automático, em ordem de leitura. */
     animDelay?: number;
+    /** Som que toca quando o elemento entra (ou, na moldura, quando o slide chega). */
+    sound?: Clip;
+    /** Só nas molduras: narração do slide. */
+    voice?: Clip;
     /** Molduras em que o elemento aparece; vazio: pela posição. */
     slides?: string[];
     // Só nas molduras
@@ -78,6 +83,8 @@ export interface CanvasNode {
     icon?: string;
     /** Rotação em graus e transparência (0 a 1). */
     rot?: number; opacity?: number; locked?: boolean;
+    /** Desenho espelhado (formas, ícones e traços). Nas imagens, fica em `img`. */
+    flip?: 'x' | 'y' | 'xy';
     /** Ajustes da imagem: não mudam o arquivo. `original` é a imagem antes do recorte de fundo. */
     img?: ImageLook; original?: string; comp?: PhotoComp;
     mosaic?: NodeMosaic; qr?: NodeQr; back?: TextBack;
@@ -85,7 +92,7 @@ export interface CanvasNode {
 export type Role = 'bg' | 'ink' | 'muted' | 'accent' | 'accent2' | 'soft' | 'onAccent';
 /** Trecho com aparência própria. O que falta vem do elemento. */
 export interface Run { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; c?: string; z?: number; f?: string }
-export interface Para { runs: Run[]; align?: 'left' | 'center' | 'right' | 'justify'; list?: 'bullet' | 'number' | 'check' | 'none'; level?: number; before?: number }
+export interface Para { runs: Run[]; align?: 'left' | 'center' | 'right' | 'justify'; list?: 'bullet' | 'number' | 'check' | 'none'; level?: number; before?: number; /** No justificado, a última linha também ocupa a largura toda. */ full?: boolean }
 export interface TextEffect { type: 'shadow' | 'lift' | 'hollow' | 'splice' | 'echo' | 'neon' | 'glitch' | 'background' | 'curve'; color?: string; amount?: number }
 /** Cores e fontes da apresentação. */
 export interface DeckStyle { id: string; label: string; bg: string; ink: string; muted: string; accent: string; accent2: string; soft: string; onAccent: string; head: string; body: string }
@@ -94,14 +101,18 @@ export type SceneId = 'palco' | 'ondas' | 'arcos' | 'folhas' | 'cidade' | 'geo' 
 /** Desenho vetorial livre: marcas de SVG já filtradas e a área que ocupam. */
 export interface VectorArt { x?: number; y?: number; w: number; h: number; body: string; /** O que foi pedido, para descrever e refazer. */ about?: string }
 export interface PhotoScene { id: SceneId; /** Fundo, destaque, segunda cor e tom suave. */ colors: [string, string, string, string] }
-export interface ImageLook { scene?: PhotoScene; art?: VectorArt; /** Tamanho original do arquivo. */ nw?: number; nh?: number; warm?: number; duo?: [string, string]; mask?: 'ellipse' | string; /** Foto dentro de uma palavra ou letra. */ word?: string; /** Moldura com desenho (celular, polaroid…) e a cor dela. */ frame?: import('./photo').FrameId; frameColor?: string; brightness?: number; contrast?: number; saturate?: number; hue?: number; sepia?: number; gray?: number; blur?: number; radius?: number; border?: number; borderColor?: string; shadow?: boolean; flipX?: boolean; flipY?: boolean; fit?: 'cover' | 'contain'; crop?: { x: number; y: number; w: number; h: number } }
+export interface ImageLook { scene?: PhotoScene; art?: VectorArt; /** Tamanho original do arquivo. */ nw?: number; nh?: number; warm?: number; duo?: [string, string]; mask?: 'ellipse' | string; /** Foto dentro de uma palavra ou letra. */ word?: string; /** Moldura com desenho (celular, polaroid…) e a cor dela. */ frame?: import('./photo').FrameId; frameColor?: string; /** Lugar e tamanho da estampa no mockup. */ spot?: import('./mockups').Spot; /** Acabamento do mockup: realista, com mapa de luz (padrão), ou ilustrado. */ finish?: 'flat'; /** Outras imagens no mesmo mockup, na frente da primeira. */ prints?: import('./mockups').Print[]; brightness?: number; contrast?: number; saturate?: number; hue?: number; sepia?: number; gray?: number; blur?: number; radius?: number; border?: number; borderColor?: string; shadow?: boolean; flipX?: boolean; flipY?: boolean; fit?: 'cover' | 'contain'; crop?: { x: number; y: number; w: number; h: number } }
 export interface CanvasEdge {
     id: string; from: string; to: string; z?: number; fromSide?: Side; toSide?: Side; arrow?: 'end' | 'both' | 'none'; label?: string;
     style?: 'straight' | 'elbow' | 'curve'; color?: string; dash?: EdgeDash; width?: number;
 }
 export interface CanvasBg { theme?: string; /** Cor própria (theme 'color'); com a segunda, vira degradê. */ color?: string; color2?: string; pattern?: 'dots' | 'grid' | 'lines' | 'none'; image?: string; fit?: 'cover' | 'contain' | 'tile'; dim?: number; imageDark?: boolean; focusX?: number; focusY?: number }
 export interface PresentSettings { transition: Transition; duration: number; timer?: { mode: 'off' | 'up' | 'down'; minutes: number } }
-export interface CanvasData { nodes: CanvasNode[]; edges: CanvasEdge[]; bg?: CanvasBg; present?: PresentSettings; style?: DeckStyle; /** Slides um a um ou quadro livre. */ view?: 'slides' | 'free'; recordings?: Recording[] }
+export interface CanvasData { nodes: CanvasNode[]; edges: CanvasEdge[]; bg?: CanvasBg; present?: PresentSettings; style?: DeckStyle; /** Slides um a um ou quadro livre. */ view?: 'slides' | 'free'; recordings?: Recording[]; /** Fontes que vieram com um arquivo importado. */ fonts?: DeckFont[]; /** Trilha e opções de som da apresentação. */ audio?: DeckAudio }
+/** Som usado na apresentação: endereço do arquivo ou `som:<id>`, da biblioteca do sistema. */
+export interface Clip { src: string; name: string; /** Duração em segundos. */ seconds?: number; /** De 0 a 1. */ volume?: number; /** Espera, em segundos, depois da hora de começar. */ delay?: number; /** O que é dito: vira legenda. */ text?: string }
+export interface DeckAudio { music?: Clip; /** Quanto a música e os efeitos abaixam enquanto alguém fala (padrão: medium). */ balance?: 'off' | 'soft' | 'medium' | 'strong'; /** Passa de slide sozinha ao apresentar. */ auto?: boolean; /** Mostra a narração escrita ao apresentar. */ captions?: boolean; /** Áudios enviados, gravados ou gerados, para usar de novo. */ files?: Clip[] }
+export interface DeckFont { family: string; url: string }
 export interface Recording { id: string; url: string; name: string; seconds: number; createdAt: string; by: string }
 export interface Camera { x: number; y: number; zoom: number }
 

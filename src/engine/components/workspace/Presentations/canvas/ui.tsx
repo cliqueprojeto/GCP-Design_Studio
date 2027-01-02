@@ -1,7 +1,7 @@
 /** Peças de tela do Quadro livre: janelas, menus, cores, links e a ligação com o GCP. */
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, FileText, Globe, Mail, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, FileText, Plus, X } from 'lucide-react';
 import type { Project } from '../../../../types';
 import type { NodeLink } from './types';
 import { t } from './strings';
@@ -22,6 +22,8 @@ export interface CanvasHost {
     goSlide?: (id: string) => void;
     /** Conta-gotas: colhe a cor de qualquer ponto da tela. */
     pickColor?: () => Promise<string | null>;
+    /** Quando a IA ainda não foi ligada: a configuração aparece no próprio painel da GCP IA, no lugar do pedido. */
+    aiSetup?: React.ReactNode;
 }
 const HostContext = createContext<CanvasHost | null>(null);
 export const CanvasHostProvider = HostContext.Provider;
@@ -157,31 +159,22 @@ export function TextPrompt({ title, value = '', placeholder, onDone }: { title: 
 
 const linkUrl = (link: NodeLink) => (link.type === 'email' ? 'mailto:' + link.target : /^(https?:|mailto:|tel:)/i.test(link.target) ? link.target : 'https://' + link.target.replace(/^[a-z]+:/i, ''));
 export const hasLink = (link?: NodeLink): link is NodeLink => Boolean(link && link.type !== 'none' && link.target);
-export const externalUrl = (link?: NodeLink) => (hasLink(link) && !['page', 'slide', 'file'].includes(link.type) ? linkUrl(link) : '');
+export const externalUrl = (link?: NodeLink) => (hasLink(link) && link.type !== 'page' && link.type !== 'slide' && link.type !== 'file' ? linkUrl(link) : '');
 export const followLink = (host: CanvasHost, link?: NodeLink) => {
     if (!hasLink(link)) return false;
     if (link.type === 'file') void openFile(link.target, host.toast); else if (link.type === 'slide') host.goSlide?.(link.target); else if (link.type === 'page') host.openPage(link.target); else window.open(linkUrl(link), '_blank', 'noopener,noreferrer');
     return true;
 };
-export function PageList({ onPick, selected }: { onPick: (page: PageInfo) => void; selected?: string }) {
+export function PageList({ onPick, selected, load, what = 'página' }: { onPick: (page: PageInfo) => void; selected?: string; /** Outra origem para a lista; sem ela, as páginas do sistema. */ load?: () => Promise<PageInfo[]>; what?: string }) {
     const host = useCanvasHost();
     const [pages, setPages] = useState<PageInfo[] | null>(null), [q, setQ] = useState(''), [failed, setFailed] = useState(false);
-    useEffect(() => { let alive = true; host.pages().then(list => { if (alive) setPages(list); }, () => { if (alive) setFailed(true); }); return () => { alive = false; }; }, [host]);
+    useEffect(() => { let alive = true; (load || host.pages)().then(list => { if (alive) setPages(list); }, () => { if (alive) setFailed(true); }); return () => { alive = false; }; }, [host, load]);
     const term = q.trim().toLocaleLowerCase('pt-BR'), shown = (pages || []).filter(p => !term || p.title.toLocaleLowerCase('pt-BR').includes(term)).slice(0, 40);
     return <>
-        <input className="input" autoFocus placeholder={t('common.search')} aria-label="Buscar página" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="input" autoFocus placeholder={t('common.search')} aria-label={`Buscar ${what}`} value={q} onChange={e => setQ(e.target.value)} />
         <div className="link-pages">{shown.map(p => <button key={p.id} type="button" className={'menu-item' + (selected === p.id ? ' active' : '')} onClick={() => onPick(p)}><FileText size={15} /><span className="grow ellipsis">{p.title}</span>{p.private && <small className="muted">Privada</small>}</button>)}
-            {!shown.length && <p className="muted small pad">{failed ? 'Não foi possível carregar as páginas.' : pages ? 'Nenhuma página encontrada.' : 'Carregando…'}</p>}</div>
+            {!shown.length && <p className="muted small pad">{failed ? 'Não foi possível carregar a lista.' : pages ? `Nenhuma ${what} encontrada.` : 'Carregando…'}</p>}</div>
     </>;
-}
-export function LinkPicker({ value, onChange }: { value: NodeLink; onChange: (link: NodeLink) => void }) {
-    const [draft, setDraft] = useState(value);
-    const types: [NodeLink['type'], React.ElementType][] = [['page', FileText], ['url', Globe], ['email', Mail], ['none', X]];
-    return <div className="link-picker">
-        <div className="seg sm">{types.map(([type, Icon]) => <button key={type} type="button" className={draft.type === type ? 'on' : ''} onClick={() => { const next = { type, target: type === draft.type ? draft.target : '' }; setDraft(next); if (type === 'none') onChange(next); }}><Icon size={12} /> {t(`comp.link.${type}`)}</button>)}</div>
-        {draft.type === 'page' && <PageList selected={draft.target} onPick={p => { const next: NodeLink = { type: 'page', target: p.id, label: p.title }; setDraft(next); onChange(next); }} />}
-        {(draft.type === 'url' || draft.type === 'email') && <input className="input" aria-label="Endereço" autoFocus placeholder={draft.type === 'url' ? 'https://…' : 'nome@email.com'} value={draft.target} onChange={e => { const next = { ...draft, target: e.target.value.trim() }; setDraft(next); onChange(next); }} />}
-    </div>;
 }
 
 /** Capa do vídeo que vira o player oficial ao tocar. */

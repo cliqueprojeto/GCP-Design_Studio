@@ -14,7 +14,7 @@ import type { CanvasData, CanvasEdge, CanvasNode } from './types';
 
 const LOCAL = 'canvas-local';
 const COLORS = ['#f59e0b', '#6366f1', '#10b981', '#ec4899', '#0ea5e9', '#f43f5e'];
-const META = ['bg', 'present', 'style', 'view', 'recordings'] as const;
+const META = ['bg', 'present', 'style', 'view', 'recordings', 'fonts', 'audio'] as const;
 export interface Peer { id: number; userId?: string; name: string; avatarUrl?: string; color: string; /** Cursor e o slide em que ele está. */ x?: number; y?: number; slide?: string; /** Slide aberto, elementos selecionados, texto em edição e se está apresentando. */ page?: string; sel?: string[]; edit?: string; showing?: boolean }
 export interface Doing { page?: string; sel?: string[]; edit?: string; showing?: boolean }
 export type SaveStatus = 'saved' | 'saving' | 'error' | 'full';

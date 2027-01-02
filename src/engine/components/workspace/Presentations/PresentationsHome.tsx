@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Brain, Check, FileDown, ChevronRight, Copy, FolderInput, FolderMinus, FolderOpen, FolderPlus, LayoutGrid, Layers, List, Loader2, Lock, MoreVertical, Pencil, Pin, PinOff, Plus, Presentation, Search, SquareCheckBig, Trash2, X } from 'lucide-react';
+import { Brain, Check, FileDown, ChevronRight, Copy, FolderInput, FolderMinus, FolderOpen, FolderPlus, LayoutGrid, PanelTop, Layers, List, Loader2, Lock, MoreVertical, Pencil, Pin, PinOff, Plus, Presentation, Search, SquareCheckBig, Trash2, X } from 'lucide-react';
 import type { ProductionTask, Project, TeamMember } from '../../../types';
 import { getAllowedProjectIdsForProducer, getScopedEventIdsForUser } from '../../../utils/accessControl';
 import { ConfirmModal } from '../../ConfirmModal';
@@ -12,6 +12,7 @@ import { DeckCover } from './DeckCover';
 import { DeckFilters, type Person } from './DeckFilters';
 import { filterDecks, groupDecks, GROUPS, isFiltering, linkOf, NO_FILTER, readFilter, type GroupBy, type SavedFilter } from './filters';
 import { UserAvatar } from '../../collaboration/PresenceUsers';
+import { DeckTabs, MAX_TABS, useDeckTabs, type DeckTab } from './DeckTabs';
 import { deleteDeck, updateDeckInfo, watchDecks, type DeckDoc } from './deckStore';
 import { FolderDialog, MoveDialog, TextDialog } from './FolderDialogs';
 import { branchOf, buildFolders, cannotHold, cannotNest, childrenOf, pathOf, placeOf, type Folder, type FolderMap } from './folders';
@@ -35,6 +36,10 @@ const TINTS = ['#4f46e5', '#0f766e', '#be185d', '#b45309', '#1d4ed8', '#7e22ce',
 /** Lugares que não são pasta. */
 const ALL = '*', LOOSE = '*sem', OWN = '*minhas';
 
+type PaneProps = { tab: DeckTab; on: boolean; currentUser: TeamMember; team: TeamMember[]; projects: Project[]; canSeeDoc: (item: DeckDoc) => boolean; others: { id: string; title: string }[]; incoming?: string; onBack: () => void; onSend: (id: string, clip: string) => void; onIncoming: () => void };
+/** Editor de uma aba. Em segundo plano ele continua montado, sem receber clique nem teclado. */
+const Pane = React.memo<PaneProps>(({ tab, on, others, ...rest }) => { const near = useMemo(() => others.filter(item => item.id !== tab.id), [others, tab.id]); return <div className="absolute inset-0" inert={!on} style={on ? undefined : { visibility: 'hidden' }}><Suspense fallback={<Busy />}><CanvasEditor {...rest} deckId={tab.id} ownerId={tab.ownerId} others={near} /></Suspense></div>; });
+
 interface Props { currentUser: TeamMember; team: TeamMember[]; projects: Project[]; standaloneEvents: ProductionTask[] }
 
 const Place: React.FC<{ label: string; icon?: React.ElementType; count?: number; active: boolean; onClick: () => void; accepts?: () => boolean; onDropIn?: () => void; crumb?: boolean }> = ({ label, icon: Icon, count, active, onClick, accepts, onDropIn, crumb }) => {
@@ -48,7 +53,7 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
     const [decks, setDecks] = useState<DeckDoc[] | null>(null);
     const [failed, setFailed] = useState(false);
     const [saved, setSaved] = useState<{ team: FolderMap; own: FolderMap }>({ team: {}, own: {} });
-    const [openDeck, setOpenDeck] = useState<{ id: string; ownerId?: string } | null>(takeDeck);
+    const tabs = useDeckTabs(`gcp_deck_abas_${institutionId}_${currentUser.id}`, takeDeck), openDeck = tabs.active, [mail, setMail] = useState<{ id: string; clip: string } | null>(null);
     const neuroLinks = useContext(NeuroLinksContext);
     const [presenting, setPresenting] = useState<string | null>(null);
     const [place, setPlace] = useState(ALL);
@@ -82,6 +87,14 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
     useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* sem espaço: a preferência vale só nesta visita */ } }, [prefs]);
 
     const allowed = useMemo(() => (decks || []).filter(item => item.ownerId || canSeeDoc(item)), [decks, canSeeDoc]);
+    // ------------------------------------------------ abas
+    const titles = useMemo(() => new Map(allowed.map(item => [item.id, item.title || 'Sem título'])), [allowed]), titleOf = (tab: DeckTab) => titles.get(tab.id) || tab.title || 'Apresentação';
+    const tabNames = JSON.stringify(tabs.tabs.map(tab => ({ id: tab.id, title: titleOf(tab) }))), others = useMemo<{ id: string; title: string }[]>(() => JSON.parse(tabNames), [tabNames]);
+    const openTabs = (items: DeckDoc[], show: boolean) => { const { opened, dropped } = tabs.open(items.map(item => ({ id: item.id, ownerId: item.ownerId, title: item.title })), show); if (dropped || opened < items.length) addToast({ type: 'info', title: `Até ${MAX_TABS} abas ao mesmo tempo`, message: opened < items.length ? `Foram abertas ${opened} das ${items.length} apresentações.` : 'A aba mais antiga foi fechada. Nada foi perdido.' }); else if (!show) addToast({ type: 'success', title: items.length === 1 ? 'Aberta em nova aba' : `${items.length} abertas em abas` }); };
+    const seenDecks = useRef(new Set<string>());
+    // Apresentação excluída, ou que a pessoa deixou de poder ver, sai das abas.
+    useEffect(() => { if (!decks) return; const now = new Set(allowed.map(item => item.id)), gone = tabs.tabs.filter(tab => tab.id !== tabs.active && seenDecks.current.has(tab.id) && !now.has(tab.id)).map(tab => tab.id); now.forEach(id => seenDecks.current.add(id)); if (gone.length) tabs.close(gone); }, [decks, allowed, tabs.tabs, tabs.active]); // eslint-disable-line react-hooks/exhaustive-deps
+    const goHome = useCallback(() => tabs.show(null), [tabs.show]), noMail = useCallback(() => setMail(null), []), send = useCallback((id: string, clip: string) => { setMail({ id, clip }); tabs.show(id); }, [tabs.show]);
     const everyFolder = useMemo(() => buildFolders(saved.team, saved.own, allowed), [saved, allowed]);
     /** Apresentações da pasta e do que está dentro dela. */
     const counts = useMemo(() => { const own = new Map<string, number>(); allowed.forEach(item => { const key = placeOf(everyFolder, item); if (key) own.set(key, (own.get(key) || 0) + 1); }); return new Map(everyFolder.map(item => [item.key, branchOf(everyFolder, item.key).reduce((sum, key) => sum + (own.get(key) || 0), 0)])); }, [everyFolder, allowed]);
@@ -95,8 +108,8 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
     const filtering = isFiltering(filter), seeking = Boolean(term) || filtering;
     const person = useCallback((id: string): Person => { const found = team.find(item => item.id === id) || (id === currentUser.id ? currentUser : undefined); return { id, name: found?.name || 'Fora da equipe', avatarUrl: found?.avatarUrl, color: found ? TINTS[[...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7) % TINTS.length] : '#64748b', gone: !found }; }, [team, currentUser]);
     /** Nome atual do projeto; o que ficou gravado na apresentação vale quando ele não está mais na lista. */
-    const linkNames = useMemo(() => { const out = new Map([['none', 'Sem vínculo']]); allowed.forEach(item => { const key = linkOf(item); if (key !== 'none') out.set(key, (item.eventId ? standaloneEvents.find(event => event.id === item.eventId)?.name || item.eventName : projects.find(project => project.id === item.projectId)?.name || item.projectName) || 'Projeto removido'); }); return out; }, [allowed, projects, standaloneEvents]);
-    const linkName = useCallback((key: string) => linkNames.get(key) || 'Projeto removido', [linkNames]);
+    const linkNames = useMemo(() => new Map([['none', 'Sem pasta'], ...folders.map(item => [item.key, pathOf(folders, item.key).map(part => part.name).join(' › ')] as [string, string])]), [folders]);
+    const linkName = useCallback((key: string) => linkNames.get(key) || 'Sem pasta', [linkNames]);
     /** O que está no lugar aberto e bate com a busca. Procurar dentro de uma pasta inclui as pastas dela. */
     const here = useMemo(() => {
         const branch = current ? new Set(seeking ? branchOf(folders, current.key) : [current.key]) : null;
@@ -135,15 +148,19 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
     const accepts = (key: string) => { const item = dragging.current; return Boolean(item && ('folder' in item ? item.folder !== key && !cannotNest(folders, item.folder, key) : true)); };
     const dropIn = (key: string) => { const item = dragging.current; dragging.current = null; if (!item) return; if ('folder' in item) { const folder = folders.find(entry => entry.key === item.folder); if (folder) nest(folder, key); } else void move(allowed.filter(deck => item.decks.includes(deck.id)), key); };
 
-    if (openDeck) return <Suspense fallback={<Busy />}><div className="h-full min-h-0"><CanvasEditor key={openDeck.id} deckId={openDeck.id} ownerId={openDeck.ownerId} currentUser={currentUser} team={team} projects={visibleProjects} canSeeDoc={canSeeDoc} onBack={() => setOpenDeck(null)} /></div></Suspense>;
+    /** As abas ficam no alto e os editores abertos continuam montados por baixo da lista. */
+    const shell = (home: React.ReactNode) => <div className="flex h-full min-h-0 flex-col"><DeckTabs state={tabs} titleOf={titleOf} onSlides={send} /><div className="relative min-h-0 flex-1">{tabs.tabs.filter(tab => tabs.live.includes(tab.id)).sort((a, b) => a.id.localeCompare(b.id)).map(tab => <Pane key={tab.id} tab={tab} on={tab.id === openDeck} currentUser={currentUser} team={team} projects={visibleProjects} canSeeDoc={canSeeDoc} others={others} incoming={mail?.id === tab.id ? mail.clip : undefined} onBack={goHome} onSend={send} onIncoming={noMail} />)}{home}</div></div>;
+    if (openDeck) return shell(null);
 
     const deckMenu = (event: React.MouseEvent, deck: DeckDoc) => {
         const group = picked.has(deck.id) && chosen.length > 1 ? chosen : null, folder = folders.find(item => item.key === placeOf(folders, deck));
         const items: MenuItem[] = group ? [
+            { icon: PanelTop, label: `Abrir ${group.length} em abas`, action: () => { openTabs(group, false); setPicked(new Set()); } },
             { icon: FolderInput, label: 'Mover para pasta', action: () => setMoving({ decks: group }) },
             { icon: Trash2, label: 'Excluir', action: () => setRemoving(group), danger: true, split: true },
         ] : [
-            { icon: FolderOpen, label: 'Abrir', action: () => setOpenDeck({ id: deck.id, ownerId: deck.ownerId }) },
+            { icon: FolderOpen, label: 'Abrir', action: () => openTabs([deck], true) },
+            { icon: PanelTop, label: 'Abrir em nova aba', action: () => openTabs([deck], false) },
             { icon: Presentation, label: 'Apresentar', action: () => setPresenting(deck.id) },
             ...(neuroLinks ? [{ icon: Brain, label: 'Ver no NeuroLinks', action: () => openNeuroLinks({ kind: 'deck', id: deck.id, title: deck.title, private: Boolean(deck.ownerId) }) }] : []),
             { icon: Pencil, label: 'Renomear', action: () => setRenaming(deck), split: true },
@@ -167,18 +184,18 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
     const toggle = (id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; });
     const select = (event: React.MouseEvent | React.KeyboardEvent, deck: DeckDoc) => {
         if (event.shiftKey && picked.size) { const ids = shown.map(item => item.id), from = ids.findIndex(id => picked.has(id)), to = ids.indexOf(deck.id); setPicked(new Set([...picked, ...ids.slice(Math.min(from, to), Math.max(from, to) + 1)])); return; }
-        if (event.metaKey || event.ctrlKey || event.shiftKey || picked.size) toggle(deck.id); else setOpenDeck({ id: deck.id, ownerId: deck.ownerId });
+        if (event.metaKey || event.ctrlKey || event.shiftKey || picked.size) toggle(deck.id); else openTabs([deck], true);
     };
     const shared = { accepts, onDropIn: dropIn, onDrag, onOpen: go, onMenu: folderMenu, count: (key: string) => counts.get(key) || 0 };
     const loose = allowed.filter(item => !placeOf(folders, item)).length, own = allowed.filter(item => item.ownerId).length;
     
 
-    return (
-        <div className="h-full overflow-y-auto bg-slate-50 text-slate-800">
+    return shell(
+        <div className="relative h-full overflow-y-auto bg-slate-50 text-slate-800">
             <div className="mx-auto max-w-[1500px] p-4 sm:p-6">
                 <div className="flex flex-wrap items-center gap-3">
                     <h1 className="mr-auto text-2xl font-bold text-slate-900">Apresentações</h1>
-                    <label className="relative max-sm:w-full"><Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" /><span className="sr-only">Buscar apresentações</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={current ? `Buscar em ${current.name}` : 'Buscar título, projeto ou conteúdo'} className="h-10 w-80 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-sm outline-none focus:border-indigo-400 max-sm:w-full" /></label>
+                    <label className="relative max-sm:w-full"><Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" /><span className="sr-only">Buscar apresentações</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={current ? `Buscar em ${current.name}` : 'Buscar título, pasta ou conteúdo'} className="h-10 w-80 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-sm outline-none focus:border-indigo-400 max-sm:w-full" /></label>
                     <button type="button" onClick={() => setFolderForm({ parent: current })} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium hover:bg-slate-50"><FolderPlus size={17} />Nova pasta</button>
                     <button type="button" onClick={() => setCreating(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"><Plus size={17} />Nova apresentação</button>
                 </div>
@@ -212,11 +229,11 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
                             {prefs.group !== 'none' && <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-slate-800">{prefs.group === 'person' && <UserAvatar user={person(block.key)} sizeClassName="h-7 w-7" textClassName="text-[10px]" />}<span className="first-letter:uppercase">{block.label}</span><span className="font-normal text-slate-500">{block.decks.length}</span></h3>}
                             <ul aria-label={block.label || 'Apresentações'} className={prefs.list ? 'mt-4 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white' : 'mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'}>
                                 {block.decks.map(deck => {
-                                    const on = picked.has(deck.id), folder = current && !seeking ? undefined : folders.find(item => item.key === placeOf(folders, deck)), link = linkOf(deck) === 'none' ? '' : linkName(linkOf(deck)), author = person(deck.createdBy), editor = person(deck.lastModifiedBy);
+                                    const on = picked.has(deck.id), folder = current && !seeking ? undefined : folders.find(item => item.key === placeOf(folders, deck)), link = '', author = person(deck.createdBy), editor = person(deck.lastModifiedBy);
                                     return <li key={deck.id} draggable onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', deck.title || ''); onDrag({ decks: on ? chosen.map(item => item.id) : [deck.id] }); }} onDragEnd={() => onDrag(null)} onContextMenu={event => deckMenu(event, deck)}
                                         className={`group relative ${prefs.list ? `flex items-center ${on ? 'bg-indigo-50' : 'hover:bg-slate-50'}` : `rounded-xl border bg-white shadow-sm transition-shadow hover:shadow-md ${on ? 'border-indigo-500 ring-2 ring-indigo-500' : 'border-slate-200'}`}`}>
                                         <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(deck.id)} aria-label={`Selecionar ${deck.title}`} className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-opacity ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-400 bg-white text-transparent hover:border-indigo-600'} ${prefs.list ? 'ml-3' : `absolute left-2.5 top-2.5 z-10 focus-visible:opacity-100 ${on || picked.size ? '' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100'}`}`}><Check size={15} strokeWidth={3} /></button>
-                                        <div role="button" tabIndex={0} aria-label={`Abrir ${deck.title || 'Sem título'}`} onClick={event => select(event, deck)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); select(event, deck); } }} className={`min-w-0 cursor-pointer ${prefs.list ? 'flex flex-1 items-center gap-3 p-2.5' : 'block w-full rounded-xl'}`}>
+                                        <div role="button" tabIndex={0} aria-label={`Abrir ${deck.title || 'Sem título'}`} onClick={event => select(event, deck)} onAuxClick={event => { if (event.button === 1) { event.preventDefault(); openTabs([deck], false); } }} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); select(event, deck); } }} className={`min-w-0 cursor-pointer ${prefs.list ? 'flex flex-1 items-center gap-3 p-2.5' : 'block w-full rounded-xl'}`}>
                                             <span className={`pointer-events-none block overflow-hidden ${prefs.list ? 'w-24 shrink-0 rounded-md border border-slate-200' : 'w-full rounded-t-xl border-b border-slate-100'}`}><DeckCover deck={deck} framed /></span>
                                             <span className={prefs.list ? 'block min-w-0 flex-1' : 'block p-3 pr-20'}><span className="block truncate font-semibold text-slate-900" title={deck.title}>{deck.title || 'Sem título'}</span>
                                                 <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><span title={`Criada por ${author.name}${editor.id !== author.id ? `. Última mudança: ${editor.name}` : ''}`}><UserAvatar user={author} sizeClassName="h-5 w-5" textClassName="text-[8px]" /></span>{deck.ownerId && <Lock size={11} className="shrink-0" aria-label="Privada" />}<span className="truncate">{plural(deck.slideCount || 0, 'slide', 'slides')} · {when(deck.updatedAt)}{link ? ` · ${link}` : ''}</span></span>
@@ -238,7 +255,7 @@ export const PresentationsHome: React.FC<Props> = ({ currentUser, team, projects
                 </div>}
             </div>
             {menu && <OptionsMenu menu={menu} onClose={() => setMenu(null)} />}
-            {creating && <CreateDialog library={library} currentUser={currentUser} team={team} projects={visibleProjects} events={visibleEvents} canSeeDoc={canSeeDoc} folder={current?.key || ''} onlyPrivate={current?.personal} onClose={() => setCreating(false)} onCreated={(id, ownerId, warning) => { setCreating(false); setOpenDeck({ id, ownerId }); if (warning) addToast({ type: 'warning', title: 'Apresentação criada', message: warning }); }} />}
+            {creating && <CreateDialog library={library} currentUser={currentUser} team={team} projects={visibleProjects} events={visibleEvents} canSeeDoc={canSeeDoc} folder={current?.key || ''} folders={folders.map(item => ({ key: item.key, label: linkName(item.key) }))} onlyPrivate={current?.personal} onClose={() => setCreating(false)} onCreated={(id, ownerId, warning) => { setCreating(false); tabs.open([{ id, ownerId }]); if (warning) addToast({ type: 'warning', title: 'Apresentação criada', message: warning }); }} />}
             {renaming && <TextDialog title="Renomear apresentação" label="Título" value={renaming.title || ''} required onClose={() => setRenaming(null)} onSubmit={title => { const deck = renaming; setRenaming(null); void run('salvar a alteração', () => updateDeckInfo(deck, { title }, currentUser.id)); }} />}
             {folderForm && <FolderDialog folder={folderForm.folder} parent={folderForm.parent} userId={currentUser.id} onClose={() => setFolderForm(null)} onSave={folder => { const items = folderForm.decks || []; setFolderForm(null); void run('salvar a pasta', async () => { const reason = cannotHold(folder, items); await keep(folder); if (reason) addToast({ type: 'warning', title: 'Pasta criada, mas nada foi movido', message: reason, duration: 6000 }); else if (items.length) { await moveDecks(items, folder.key); setPicked(new Set()); } }); }} />}
             {moving && <MoveDialog title={moving.folder ? `Mover a pasta ${moving.folder.name}` : moving.decks!.length === 1 ? 'Mover para pasta' : `Mover ${moving.decks!.length} apresentações`} folders={folders} folder={moving.folder} decks={moving.decks} current={moving.folder ? moving.folder.parent || '' : new Set(moving.decks!.map(item => placeOf(folders, item))).size === 1 ? placeOf(folders, moving.decks![0]) : undefined} onClose={() => setMoving(null)} onMove={key => { const { folder, decks: items } = moving; setMoving(null); if (folder) nest(folder, key); else void move(items!, key); }} onCreate={moving.decks ? () => { setFolderForm({ decks: moving.decks }); setMoving(null); } : undefined} />}

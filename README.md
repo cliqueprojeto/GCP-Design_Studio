@@ -38,6 +38,7 @@ Os arquivos ficam **sempre no seu computador**: sem conta, sem servidor nosso e 
 
 | Versão | Destaques |
 |---|---|
+| **1.1.0** | Apresentações em abas, com slides copiados ou importados de uma para outra; mockups realistas de 48 produtos; músicas, efeitos, narração e voz por IA; vídeo com trilha e legendas; kit de marca completo; fórmulas em tabelas; galeria de gráficos; decoração de página e colagens; PDF do Canva importado com textos, fontes e formas editáveis |
 | **1.0.0** | Primeira versão: slides, quadro livre e peças gráficas; 48 modelos; editor de imagens com camadas; exportação em PDF, PowerPoint, PNG, vídeo e SVG; inteligência artificial com a sua chave ou com um modelo local; conector para o Claude; seis temas; três idiomas; atualização dentro do aplicativo |
 
 O histórico completo está em [HISTORICO.md](HISTORICO.md).
@@ -55,7 +56,9 @@ O histórico completo está em [HISTORICO.md](HISTORICO.md).
 | ♾️ | **Quadro livre** | Desenho à mão, formas, notas e trajeto de apresentação; importa bibliotecas e desenhos do Excalidraw |
 | 🔤 | **109 famílias de fontes** | Já incluídas; instale também as suas |
 | 🔷 | **Formas, diagramas e ícones** | 66 formas, 28 diagramas e ícones com busca em português |
-| 🏷️ | **Kits de marca** | Guarde cores, fontes e logotipos e aplique tudo com um clique |
+| 🏷️ | **Kits de marca** | Logotipos, paletas, fontes, voz, fotos, ícones e modelos; aplique tudo com um clique e confira se a apresentação segue a marca |
+| 👕 | **Mockups** | 48 produtos realistas ou ilustrados e 10 kits, com várias imagens por peça, estampa inteira ou repetida |
+| 🎨 | **Decoração e colagens** | 57 desenhos de página nas cores da apresentação, molduras e 14 colagens prontas |
 
 ### 🖼️ Editar imagens
 
@@ -70,7 +73,7 @@ O histórico completo está em [HISTORICO.md](HISTORICO.md).
 | | Recurso | Detalhes |
 |---|---|---|
 | 📈 | **19 gráficos** | Colunas, linhas, pizza, área, radar, funil, dispersão e outros, com os dados digitados ou das suas tabelas |
-| 🧮 | **Tabelas** | Edição direta no slide, com estilos prontos |
+| 🧮 | **Tabelas** | Edição direta no slide, com estilos prontos e colunas com fórmulas |
 | 🔳 | **QR Code** | Link, WhatsApp, Pix, Wi-Fi, local, evento, contato e outros, com cores, molduras e logotipo |
 | 📚 | **Conteúdos** | Páginas de texto e tabelas guardadas no aplicativo, que viram slides |
 
@@ -88,7 +91,8 @@ O histórico completo está em [HISTORICO.md](HISTORICO.md).
 | 📥 | **Trazer conteúdo** | Word, Excel, CSV, PDF, PowerPoint, fotos, texto colado e slides de outras apresentações, com prévia para escolher o que entra. Também Excalidraw e o arquivo próprio `.gcpdesign` |
 | 🎤 | **Apresentar** | Tela cheia, laser, caneta e janela do apresentador com notas |
 | 🔗 | **Links** | Internet, rede local, arquivo ou pasta do computador, slide, e-mail, telefone e WhatsApp, com Ctrl+K ou o botão direito |
-| 🎬 | **Vídeo** | Exportação dos slides e gravação com narração e câmera, que pode virar um slide |
+| 🎵 | **Áudio** | Músicas e efeitos próprios, gravação de voz e sons em slides e elementos; a música abaixa sozinha durante a fala |
+| 🎬 | **Vídeo** | Exportação dos slides com trilha, narração e legendas, e gravação com câmera, que pode virar um slide |
 | 📄 | **PDF** | Com imagens ou vetorial |
 | 📊 | **PowerPoint** | Arquivo editável |
 | 🖋️ | **SVG** | Com texto em curvas ou editável, para Illustrator, InDesign, Inkscape e GIMP |
@@ -98,6 +102,7 @@ O histórico completo está em [HISTORICO.md](HISTORICO.md).
 
 - **Você escolhe o provedor**: Gemini, Claude, OpenAI, OpenRouter, Groq, Mistral ou DeepSeek, com a sua chave.
 - **Ou usa um modelo do próprio computador**, com Ollama ou LM Studio, sem chave e sem internet.
+- **Voz, músicas e efeitos sonoros** criados a partir de um pedido. A voz usa o Google Gemini.
 - Cria apresentações, muda textos, cores e elementos, e sugere conteúdo. **O resultado aparece como prévia**: só vale depois que você aplica.
 - O aplicativo não impõe limite de uso. O provedor escolhido pode cobrar ou limitar a sua conta.
 
@@ -239,6 +244,7 @@ Desenvolvido por **Bruno Albertini | Gestão Cultural Pro**.
 **GCP Design Studio** is a free presentation and graphic design studio that runs on your computer. No account, no ads, and your files never leave your machine unless you choose to send them.
 
 - **Create**: slides, an unlimited free canvas and graphic pieces, with 48 templates, 31 formats, custom sizes, 109 font families, shapes, diagrams, charts, tables, QR codes and brand kits. Template content is in Portuguese.
+- **New in 1.1.0**: presentations in tabs, slides copied or imported between them, realistic mockups of 48 products, music, sound effects, narration and AI voice, video with soundtrack and captions, complete brand kit, table formulas, chart gallery, page decoration, collages and editable PDF import.
 - **Edit images**: background removal, smart cutout, element detection, eraser, color replacement, layers, masks and mosaics, all processed locally.
 - **Present and export**: presenter window, narration recording, video, PDF (including vector), PowerPoint, PNG and SVG. Imports PowerPoint, PDF and Excalidraw.
 - **Optional AI**: your own key (Gemini, Claude, OpenAI, OpenRouter, Groq, Mistral, DeepSeek) or a local model (Ollama, LM Studio). Changes appear as a preview before you apply them.
@@ -254,6 +260,7 @@ Download the installer for your system from the [latest release](https://github.
 **GCP Design Studio** es un estudio libre y gratuito de presentaciones y diseño gráfico que funciona en tu ordenador. Sin cuenta, sin anuncios, y tus archivos no salen de tu equipo a menos que tú lo decidas.
 
 - **Crear**: diapositivas, lienzo libre sin límites y piezas gráficas, con 48 plantillas, 31 formatos, medidas libres, 109 familias de fuentes, formas, diagramas, gráficos, tablas, códigos QR y kits de marca. El contenido de las plantillas está en portugués.
+- **Novedades de la 1.1.0**: presentaciones en pestañas, diapositivas copiadas o importadas entre ellas, mockups realistas de 48 productos, músicas, efectos, narración y voz por IA, vídeo con banda sonora y subtítulos, kit de marca completo, fórmulas en tablas, galería de gráficos, decoración de página, collages e importación de PDF editable.
 - **Editar imágenes**: quitar el fondo, recorte inteligente, detección de elementos, borrador, cambio de colores, capas, máscaras y mosaicos, todo procesado en tu equipo.
 - **Presentar y exportar**: ventana del presentador, grabación con narración, vídeo, PDF (también vectorial), PowerPoint, PNG y SVG. Importa PowerPoint, PDF y Excalidraw.
 - **Inteligencia artificial opcional**: con tu propia clave (Gemini, Claude, OpenAI, OpenRouter, Groq, Mistral, DeepSeek) o con un modelo local (Ollama, LM Studio). Los cambios aparecen como vista previa antes de aplicarlos.

@@ -38,7 +38,7 @@ export const scaleNode = (n: CanvasNode, k: number): CanvasNode => {
         ...(n.points ? { points: n.points.map(v => r2(v * k)) } : {}), ...(n.rich ? { rich: n.rich.map(p => ({ ...p, before: z(p.before), runs: p.runs.map(run => (run.z ? { ...run, z: z(run.z) } : run)) })) } : {}),
         ...(n.back ? { back: { ...n.back, pad: z(n.back.pad), radius: z(n.back.radius), lineW: z(n.back.lineW) } } : {}), ...(n.img ? { img: { ...n.img, radius: z(n.img.radius), border: z(n.img.border) } } : {}),
         ...(n.mosaic ? { mosaic: { ...n.mosaic, gap: r2(n.mosaic.gap * k), edge: z(n.mosaic.edge), radius: z(n.mosaic.radius) } } : {}),
-        ...(n.table ? { table: { ...n.table, ...(n.table.heights ? { heights: n.table.heights.map(v => r2(v * k)) } : {}), ...(n.table.cells ? { cells: Object.fromEntries(Object.entries(n.table.cells).map(([key, cell]) => [key, cell.size ? { ...cell, size: r2(cell.size * k) } : cell])) } : {}) } } : {}) };
+        ...(n.table ? { table: { ...n.table, ...(n.table.gap ? { gap: r2(n.table.gap * k) } : {}), ...(n.table.heights ? { heights: n.table.heights.map(v => r2(v * k)) } : {}), ...(n.table.cells ? { cells: Object.fromEntries(Object.entries(n.table.cells).map(([key, cell]) => [key, cell.size ? { ...cell, size: r2(cell.size * k) } : cell])) } : {}) } } : {}) };
 };
 /** Leva um slide e o que está nele para outra medida: o conteúdo mantém a proporção, e o que ia de borda a borda continua assim. */
 const refit = (frame: CanvasNode, items: CanvasNode[], to: Rect): CanvasNode[] => {
