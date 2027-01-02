@@ -85,6 +85,7 @@
       "!node_modules/**/*"
     ],
     "compression": "normal",
+    "afterAllArtifactBuild": "scripts/guardar-copia.cjs",
     "electronLanguages": [
       "pt-BR",
       "pt_BR",

@@ -53,7 +53,7 @@ Os textos são escritos em português e traduzidos na tela por `src/app/i18n.ts`
 npm run typecheck
 npm test                                # dados, IA com servidor falso, conector, atualização e instalador do Linux
 npm run build && npm run test:app       # aplicativo aberto: basico, links, conteudo, gravacao, exportar, conector, midia, novidades, abas, falas, passagens, ia
-npm run test:app -- basico "--app=release/mac/GCP Design Studio.app/Contents/MacOS/GCP Design Studio"
+npm run test:app -- basico "--app=release/teste.noindex/mac/GCP Design Studio.app/Contents/MacOS/GCP Design Studio"
 npm run screenshots                     # gera docs/screenshots
 ```
 
