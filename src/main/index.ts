@@ -152,9 +152,9 @@ const handlers: Record<Channel, (...args: any[]) => unknown> = {
     'db:write': (ops: WriteOp[]) => store.write(ops),
     'media:save': (path: string, bytes: ArrayBuffer, more?: boolean) => saveMedia(media, path, new Uint8Array(bytes), more === true),
     'ai:invoke': async (request: AiRequest) => { const out = await attempt(async () => askAi(await target(), request)); return 'error' in out ? out : { text: out.value }; },
-    // A amostra de cada voz é pedida uma vez e fica guardada no computador.
+    // A amostra de cada voz é pedida uma vez e fica guardada no computador. As primeiras, com a instrução falada junto, não são mais usadas.
     'ai:voice': (request: VoiceRequest) => attempt(async () => {
-        const kept = request.sample && /^[A-Za-z]+$/.test(request.voice) ? join(app.getPath('userData'), 'vozes', `${request.voice}.wav`) : '';
+        const kept = request.sample && /^[A-Za-z]+$/.test(request.voice) ? join(app.getPath('userData'), 'vozes', `${request.voice}-2.wav`) : '';
         if (kept && existsSync(kept)) return { audio: (await readFile(kept)).toString('base64'), mimeType: 'audio/wav' };
         const { model: _m, ...t } = await target('gemini'), out = await speak(t, request);
         if (kept && out.mimeType === 'audio/wav') { mkdirSync(join(app.getPath('userData'), 'vozes'), { recursive: true }); await writeFile(kept, Buffer.from(out.audio, 'base64')).catch(() => undefined); }
@@ -200,7 +200,9 @@ app.on('second-instance', (_e, argv) => { const files = argv.filter(a => /\.gcpd
 app.on('open-file', (event, file) => { event.preventDefault(); openFromSystem([file]); if (app.isReady()) void ensureWindow(true).then(show); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || quitting) app.quit(); });
-app.on('will-quit', () => { connector.stop(); store.close(); });
+/** Cópia diária, marcada para depois da abertura. Cancelada ao sair, porque o banco já fechou. */
+let backup: NodeJS.Timeout | undefined;
+app.on('will-quit', () => { clearTimeout(backup); connector.stop(); store.close(); });
 app.on('activate', () => { void ensureWindow(true).then(show); });
 app.on('web-contents-created', (_e, contents) => contents.on('will-attach-webview', event => event.preventDefault()));
 
@@ -234,7 +236,7 @@ void app.whenReady().then(async () => {
     if (settings.value.connector) await connector.start();
     openFromSystem(process.argv.slice(1).filter(a => /\.gcpdesign$/i.test(a) && existsSync(a)));
     void ensureWindow(true);
-    setTimeout(() => { try { store.dailyBackup(); store.trimVersions(); } catch (error) { console.error('[dados]', error); } }, 15_000).unref();
+    backup = setTimeout(() => { try { store.dailyBackup(); store.trimVersions(); } catch (error) { console.error('[dados]', error); } }, 15_000); backup.unref();
     const look = () => { if (!TEST && due(settings.value.update)) void checkUpdates().catch(() => undefined); };
     setTimeout(look, 6000).unref(); setInterval(() => { const f = settings.value.update.frequency; if (f !== 'startup') look(); }, 6 * 3600_000).unref();
 });

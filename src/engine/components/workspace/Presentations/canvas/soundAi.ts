@@ -2,6 +2,8 @@
 import { hits, instrument, mixdown, n, pad, parseChord, random, RATE, strum, type Bar, type Note, type Pcm, type Voice } from './soundBank';
 
 export type MadeKind = 'music' | 'effect';
+/** O que dá para criar no painel de sons. */
+export type SoundKind = MadeKind | 'voice';
 export interface MadeSound { kind: MadeKind; name: string; about: string; seconds: number; /** A receita, para pedir ajustes depois. */ recipe: Record<string, unknown>; render: () => Promise<Pcm> }
 const TONAL: Voice[] = ['piano', 'violao', 'cavaco', 'cordas', 'coral', 'sino', 'caixinha', 'sanfona', 'baixo', 'synth', 'flauta'], DRUMS: Voice[] = ['kick', 'surdo', 'caixa', 'chimbal', 'chocalho', 'triangulo', 'tamborim', 'palma', 'agogo', 'tambor'];
 const LOUD: Partial<Record<Voice, number>> = { cordas: 0.11, coral: 0.1, sanfona: 0.12, synth: 0.13, baixo: 0.42, kick: 0.6, surdo: 0.55, tambor: 0.5, caixa: 0.3, chimbal: 0.13, chocalho: 0.15, triangulo: 0.14, tamborim: 0.22, palma: 0.28, agogo: 0.18, sino: 0.24, caixinha: 0.26, flauta: 0.26 };

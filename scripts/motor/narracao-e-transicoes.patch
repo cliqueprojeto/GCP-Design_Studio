@@ -1,0 +1,942 @@
+diff --git a/components/workspace/Presentations/canvas/Ai.tsx b/components/workspace/Presentations/canvas/Ai.tsx
+index 3c6724b..ed63e44 100644
+--- a/components/workspace/Presentations/canvas/Ai.tsx
++++ b/components/workspace/Presentations/canvas/Ai.tsx
+@@ -1,6 +1,6 @@
+ /** Assistente: cria slides, reescreve, reorganiza e ajusta o visual. As mudanças são mostradas antes de valer. */
+ import React, { useEffect, useMemo, useRef, useState } from 'react';
+-import { AlignLeft, ArrowUp, Check, FileText, Images, Lightbulb, Loader2, NotebookPen, PaintBucket, Palette, Presentation, RefreshCw, Rows3, Shapes, SpellCheck, Undo2, X, Music, PartyPopper } from 'lucide-react';
++import { AlignLeft, ArrowUp, Check, FileText, Images, Lightbulb, Loader2, NotebookPen, PaintBucket, Palette, Presentation, RefreshCw, Rows3, Shapes, SpellCheck, Undo2, X, Mic, Music, PartyPopper } from 'lucide-react';
+ import { DEFAULT_AI_MODEL } from '../../../../services/aiSettingsService';
+ import { invokeInstitutionGemini } from '../../../../services/institutionGeminiService';
+ import type { DeckDoc } from '../deckStore';
+@@ -16,7 +16,7 @@ import { canvasFile, imageCanvas, improve, removeBackground } from './images';
+ import { styleFrom } from './look';
+ import { styleOf } from './palette';
+ import { SoundMaker } from './SoundMaker';
+-import type { MadeKind } from './soundAi';
++import type { SoundKind } from './soundAi';
+ import { useEditor } from './Panels';
+ import { brandStyle, canvasOf, type BrandKit } from './store';
+ import { slideMarkup } from './Thumb';
+@@ -44,9 +44,9 @@ const OnOpen: React.FC<{ run: () => void }> = ({ run }) => { useEffect(run, []);
+ export interface AiPreview { data: CanvasData; changes: number; busy: boolean; apply: () => void; discard: () => void }
+ interface Item { op: AiOp; label: string; on: boolean }
+ 
+-export const AiPanel: React.FC<{ sel: Set<string>; brand?: BrandKit; title: string; onPreview: (preview: AiPreview | null) => void; /** Abre já na criação de sons. */ start?: MadeKind }> = ({ sel, brand, title, onPreview, start }) => {
++export const AiPanel: React.FC<{ sel: Set<string>; brand?: BrandKit; title: string; onPreview: (preview: AiPreview | null) => void; /** Abre já na criação de sons. */ start?: SoundKind }> = ({ sel, brand, title, onPreview, start }) => {
+     const ed = useEditor(), host = useCanvasHost(), alive = useRef(true), run = useRef(0);
+-    const [mode, setMode] = useState<'edit' | 'create' | 'sound'>(start ? 'sound' : 'edit'), [sound, setSound] = useState<MadeKind>(start || 'music'), [ask, setAsk] = useState(''), [scope, setScope] = useState<Scope>(sel.size ? 'selection' : 'slide'), [count, setCount] = useState(8), [useBrand, setUseBrand] = useState(Boolean(brand)), [reference, setReference] = useState<{ name: string; style: DeckStyle } | null>(null), [decks, setDecks] = useState<DeckDoc[] | null>(null), [source, setSource] = useState<{ title: string; text: string } | null>(null);
++    const [mode, setMode] = useState<'edit' | 'create' | 'sound'>(start ? 'sound' : 'edit'), [sound, setSound] = useState<SoundKind>(start || 'music'), [ask, setAsk] = useState(''), [scope, setScope] = useState<Scope>(sel.size ? 'selection' : 'slide'), [count, setCount] = useState(8), [useBrand, setUseBrand] = useState(Boolean(brand)), [reference, setReference] = useState<{ name: string; style: DeckStyle } | null>(null), [decks, setDecks] = useState<DeckDoc[] | null>(null), [source, setSource] = useState<{ title: string; text: string } | null>(null);
+     const [busy, setBusy] = useState(''), [error, setError] = useState(''), [plan, setPlan] = useState<{ summary: string; items: Item[]; aliases: Aliases; icons: Map<string, string>; creating: boolean; look?: DeckStyle } | null>(null), [undo, setUndo] = useState<CanvasData | null>(null), [next, setNext] = useState<string[]>([]), last = useRef<{ request: string; where: Scope } | null>(null);
+     const { quota, setQuota } = useQuota(host.institutionId), out = Boolean(quota?.blocked);
+     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+@@ -113,7 +113,7 @@ export const AiPanel: React.FC<{ sel: Set<string>; brand?: BrandKit; title: stri
+     if (host.aiSetup) return <>{host.aiSetup}</>;
+     return <>
+         {!plan && !busy && <div className="lz-aihello"><AiMark size={40} /><p>{mode === 'sound' ? 'Que som você quer criar?' : mode === 'create' ? 'Sobre o que são os slides novos?' : 'O que você quer fazer nesta apresentação?'}</p></div>}
+-        {!plan && !busy && mode === 'edit' && <div className="lz-ideas">{IDEAS.map(([Icon, label, prompt, where]) => <button key={label} type="button" disabled={out} onClick={() => { setScope(where); void send(prompt, where); }}><Icon size={16} />{label}</button>)}{([['music', Music, 'Criar uma música'], ['effect', PartyPopper, 'Criar um efeito sonoro']] as const).map(([id, Icon, label]) => <button key={id} type="button" onClick={() => { setSound(id); setMode('sound'); }}><Icon size={16} />{label}</button>)}</div>}
++        {!plan && !busy && mode === 'edit' && <div className="lz-ideas">{IDEAS.map(([Icon, label, prompt, where]) => <button key={label} type="button" disabled={out} onClick={() => { setScope(where); void send(prompt, where); }}><Icon size={16} />{label}</button>)}{([['music', Music, 'Criar uma música'], ['effect', PartyPopper, 'Criar um efeito sonoro'], ['voice', Mic, 'Narrar um texto']] as const).map(([id, Icon, label]) => <button key={id} type="button" onClick={() => { setSound(id); setMode('sound'); }}><Icon size={16} />{label}</button>)}</div>}
+         {busy && <p className="row muted" role="status"><Loader2 size={15} className="animate-spin" />{busy}{busy === 'Pensando…' && <button type="button" className="btn ghost xs" onClick={() => { run.current++; setBusy(''); }}>Cancelar</button>}</p>}
+         {error && <p role="alert" className="lz-error">{error}</p>}
+         {plan && <div className="lz-plan"><b>{plan.summary || 'Mudanças sugeridas'}</b><small className="muted">Já está na página como prévia. Nada muda até você aplicar.</small><div className="row"><button type="button" className="btn ghost xs" onClick={() => setPlan({ ...plan, items: plan.items.map(item => ({ ...item, on: on < plan.items.length })) })}>{on < plan.items.length ? 'Marcar todas' : 'Desmarcar todas'}</button></div>
+diff --git a/components/workspace/Presentations/canvas/AudioPanel.tsx b/components/workspace/Presentations/canvas/AudioPanel.tsx
+index 9f68d14..33f8d79 100644
+--- a/components/workspace/Presentations/canvas/AudioPanel.tsx
++++ b/components/workspace/Presentations/canvas/AudioPanel.tsx
+@@ -1,66 +1,22 @@
+ /** Painel Áudio: trilha, narração e sons do slide e dos elementos. Tudo toca ao apresentar e entra no vídeo. */
+ import React, { useEffect, useMemo, useRef, useState } from 'react';
+-import { ArrowLeftRight, AudioLines, Bell, Check, FileText, ListMusic, Loader2, Mic, Music, Pause, PartyPopper, Play, Plus, Search, SlidersHorizontal, Square, Trash2, Upload, X } from 'lucide-react';
+-import { generateNarration } from '../../../../services/institutionGeminiService';
++import { ArrowLeftRight, Bell, Check, ListMusic, Loader2, Mic, Music, PartyPopper, Plus, Search, SlidersHorizontal, Square, Trash2, Upload, X } from 'lucide-react';
+ import { AiMark } from './AiMark';
+-import { QuotaBar, quotaFromError, useQuota } from './AiQuota';
+ import { clock } from './film';
+ import { contentOf, framesOf, slideName } from './geometry';
+ import { useEditor } from './Panels';
+ import { MOODS, PREFIX, SOUNDS, type Mood, type SoundItem } from './soundBank';
+ import { SoundMaker } from './SoundMaker';
+-import { PlayButton, preview, stopPreview, usePreview } from './SoundPlayer';
+-import { decode, holdSound, toWav } from './sound';
++import { PlayButton, stopPreview } from './SoundPlayer';
++import { decode, toWav } from './sound';
+ import type { CanvasNode, Clip, DeckAudio } from './types';
+ import { pickFile, useCanvasHost } from './ui';
++import { MAX_SPEECH, nameOf, secondsText, SpeechOrder, VoiceAll, VoiceChange, VoiceForm } from './VoicePanel';
+ 
+ type Tab = 'music' | 'effect' | 'voice';
+ type Target = 'deck' | 'slide' | 'voice' | 'node';
+ const fail = (error: unknown) => console.error('[Apresentações] áudio', error);
+ const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+-const secondsText = (s: number) => (s < 10 ? `${s.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : clock(s));
+-
+-// ---------------------------------------------------------------- voz por IA
+-const VOICES: { id: string; name: string; who: 'f' | 'm'; about: string }[] = [
+-    { id: 'Kore', name: 'Clara', who: 'f', about: 'Firme' }, { id: 'Aoede', name: 'Helena', who: 'f', about: 'Leve' }, { id: 'Sulafat', name: 'Lúcia', who: 'f', about: 'Calorosa' }, { id: 'Leda', name: 'Bia', who: 'f', about: 'Jovem' }, { id: 'Zephyr', name: 'Nina', who: 'f', about: 'Alegre' },
+-    { id: 'Charon', name: 'Paulo', who: 'm', about: 'Documentário' }, { id: 'Orus', name: 'Caetano', who: 'm', about: 'Grave' }, { id: 'Achird', name: 'Davi', who: 'm', about: 'Amigável' }, { id: 'Puck', name: 'Téo', who: 'm', about: 'Animada' }, { id: 'Fenrir', name: 'Raul', who: 'm', about: 'Intensa' },
+-];
+-const MANNERS: [string, string][] = [['', 'Natural'], ['em tom institucional, claro e pausado', 'Institucional'], ['com energia, como numa chamada de evento', 'Animada'], ['com calma e delicadeza', 'Calma'], ['com emoção contida, como quem conta uma história', 'Emocionada'], ['como locução de rádio', 'Locução de rádio']];
+-const EXAMPLES = ['Há lugares em que a cultura não é espetáculo: é modo de vida. Este projeto nasce para que ela continue sendo.', 'Três dias de música, teatro e cinema, com entrada gratuita. A cidade inteira é o palco, e você é nosso convidado.', 'Com o apoio de quem acredita em cultura, levamos oficinas a escolas públicas e formamos novos artistas.'];
+-const MAX = 1500;
+-/** Amostra de cada voz: o servidor guarda uma só vez para todos e ela não gasta a cota. */
+-const samples = new Map<string, Promise<string>>();
+-const sampleOf = (institutionId: string, voice: string) => { let made = samples.get(voice); if (!made) { made = generateNarration({ institutionId, voice, text: '', sample: true }).then(async r => holdSound(await decode(bytesOf(r.audio).slice().buffer))); samples.set(voice, made); made.catch(() => samples.delete(voice)); } return made; };
+-const bytesOf = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+-const missing = (cause: unknown) => { const code = (cause as { code?: string })?.code; return code === 'functions/not-found' || (code === 'functions/internal' && /^internal$/i.test((cause as Error).message)); };
+-const SampleButton: React.FC<{ voice: string; name: string }> = ({ voice, name }) => {
+-    const host = useCanvasHost(), now = usePreview(), [src, setSrc] = useState(''), [busy, setBusy] = useState(false), on = Boolean(src) && now.src === src;
+-    const play = async () => { if (on) { stopPreview(); return; } setBusy(true); try { const made = await sampleOf(host.institutionId, voice); setSrc(made); await preview(made); } catch (cause) { fail(cause); host.toast('info', 'Amostra indisponível agora', missing(cause) ? 'A voz por IA ainda não foi ligada neste servidor.' : 'Tente de novo em instantes.'); } finally { setBusy(false); } };
+-    return <button type="button" className={`lza-play small${on ? ' on' : ''}`} aria-label={on ? `Parar a voz ${name}` : `Ouvir a voz ${name}`} title={on ? 'Parar' : 'Ouvir esta voz'} disabled={busy} onClick={() => void play()}>{busy ? <Loader2 size={14} className="animate-spin" /> : on ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}</button>;
+-};
+-const VoiceForm: React.FC<{ frame?: CanvasNode; /** Guarda nos áudios da apresentação. */ onReady: (clip: Clip) => void; onUse: (clip: Clip) => void }> = ({ frame, onReady, onUse }) => {
+-    const host = useCanvasHost(), { quota, setQuota } = useQuota(host.aiSetup ? '' : host.institutionId), [text, setText] = useState(''), [voice, setVoice] = useState('Kore'), [who, setWho] = useState<'' | 'f' | 'm'>(''), [manner, setManner] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [made, setMade] = useState<Clip | null>(null), alive = useRef(true);
+-    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+-    if (host.aiSetup) return <>{host.aiSetup}</>;
+-    const script = text.trim(), ask = async () => {
+-        setBusy(true); setError(''); stopPreview();
+-        try {
+-            const answer = await generateNarration({ institutionId: host.institutionId, text: script, voice, manner: manner || undefined }), bytes = bytesOf(answer.audio), person = VOICES.find(v => v.id === voice)!;
+-            if (answer.usage && alive.current) setQuota(answer.usage);
+-            const buffer = await decode(bytes.slice().buffer), file = new File([bytes], `narracao-${person.name}.wav`, { type: answer.mimeType }), src = await host.upload(file); if (!src) return;
+-            const clip: Clip = { src, name: `${person.name}: ${script.slice(0, 32)}${script.length > 32 ? '…' : ''}`, seconds: buffer.duration, text: script }; onReady(clip); if (alive.current) { setMade(clip); void preview(src).catch(fail); }
+-        } catch (cause) { fail(cause); const spent = quotaFromError(cause), code = (cause as { code?: string })?.code; if (!alive.current) return; if (spent) setQuota(spent); else setError(missing(cause) ? 'A voz por IA ainda não está disponível neste servidor. Enquanto isso, grave a sua voz ou envie um áudio.' : /invalid-argument|failed-precondition/.test(code || '') ? (cause as Error).message : 'Não foi possível gerar a voz agora. Tente de novo.'); } finally { if (alive.current) setBusy(false); }
+-    };
+-    return <div className="lza-voice">
+-        <div className="lza-script"><textarea rows={5} maxLength={MAX} value={text} aria-label="Texto da narração" placeholder="Escreva o que será dito neste slide" onChange={e => setText(e.target.value)} />
+-            <div><button type="button" disabled={!frame?.notes?.trim()} title={frame?.notes?.trim() ? 'Trazer as notas deste slide' : 'Este slide não tem notas'} onClick={() => setText((frame?.notes || '').trim().slice(0, MAX))}><FileText size={13} />Notas do slide</button><button type="button" onClick={() => setText(EXAMPLES[(EXAMPLES.indexOf(text) + 1) % EXAMPLES.length])}>Exemplo</button><small>{text.length}/{MAX}</small></div></div>
+-        <div className="lza-head"><p className="section-label">Voz</p><div className="lza-pills" role="group" aria-label="Tipo de voz">{([['', 'Todas'], ['f', 'Femininas'], ['m', 'Masculinas']] as const).map(([id, label]) => <button key={id} type="button" className={who === id ? 'on' : ''} aria-pressed={who === id} onClick={() => setWho(id)}>{label}</button>)}</div></div>
+-        <div className="lza-voices" role="radiogroup" aria-label="Voz, em português do Brasil">{VOICES.filter(v => !who || v.who === who).map(v => <div key={v.id} className={voice === v.id ? 'on' : ''}><SampleButton voice={v.id} name={v.name} /><button type="button" role="radio" aria-checked={voice === v.id} title={`Usar a voz ${v.name}`} onClick={() => setVoice(v.id)}><b>{v.name}</b><small>{v.about}</small></button></div>)}</div>
+-        <div className="lza-head"><p className="section-label">Jeito de falar</p></div>
+-        <div className="lza-pills" role="group" aria-label="Jeito de falar">{MANNERS.map(([id, label]) => <button key={label} type="button" className={manner === id ? 'on' : ''} aria-pressed={manner === id} onClick={() => setManner(id)}>{label}</button>)}</div>
+-        {made && <div className="lza-made"><PlayButton src={made.src} name="a narração" seconds={made.seconds} /><span><b>Narração pronta</b><small>{secondsText(made.seconds || 0)} · ouça antes de usar</small></span><button type="button" className="icon-btn sm" aria-label="Não usar agora" title="Não usar agora: fica em Seus áudios" onClick={() => { stopPreview(); setMade(null); }}><X size={15} /></button><button type="button" className="btn primary sm" disabled={!frame} onClick={() => { stopPreview(); onUse(made); setMade(null); setText(''); }}><Check size={14} />Usar neste slide</button></div>}
+-        <div className="lza-go"><button type="button" className={`btn block ${made ? 'ghost' : 'primary'}`} disabled={busy || !script || Boolean(quota?.blocked)} onClick={() => void ask()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <AudioLines size={16} />}{busy ? 'Gerando a voz…' : made ? 'Gerar outra versão' : 'Gerar narração'}</button>{error && <p role="alert" className="lz-error">{error}</p>}<QuotaBar quota={quota} /></div></div>;
+-};
+ 
+ /** Gravação da própria voz, sem sair do editor. */
+ const Recorder: React.FC<{ onDone: (buffer: AudioBuffer) => Promise<void> }> = ({ onDone }) => {
+@@ -83,14 +39,13 @@ const Recorder: React.FC<{ onDone: (buffer: AudioBuffer) => Promise<void> }> = (
+ // ---------------------------------------------------------------- painel
+ /** Lugar onde um som toca: a trilha, a narração ou o som de um slide, ou o som de um elemento. */
+ interface Slot { kind: Target; /** Slide ou elemento. */ id?: string; where: string; clip: Clip }
+-const Used: React.FC<{ slot: Slot; icon: React.ElementType; swapping: boolean; onSwap: () => void; onChange: (clip: Clip | undefined) => void; onGo?: () => void }> = ({ slot: { kind, where, clip }, icon: Icon, swapping, onSwap, onChange, onGo }) => {
++const Used: React.FC<{ slot: Slot;  icon: React.ElementType; swapping: boolean; onSwap: () => void; onChange: (clip: Clip | undefined) => void; onGo?: () => void }> = ({ slot: { kind, id, where, clip }, icon: Icon, swapping, onSwap, onChange, onGo }) => {
+     const [open, setOpen] = useState(false), standard = volumeOf(kind);
+     return <div className={`lza-item${swapping ? ' swapping' : ''}`}><div className="lza-used"><PlayButton src={clip.src} name={clip.name} volume={clip.volume ?? standard} seconds={clip.seconds} /><button type="button" className="grow lza-name" title={onGo ? `${clip.name}: ir para o slide` : `${clip.name}: volume e início`} onClick={onGo || (() => setOpen(!open))}><b className="ellipsis">{clip.name}</b><small className="muted ellipsis"><Icon size={11} /> {where}{clip.seconds ? ` · ${secondsText(clip.seconds)}` : ''}</small></button>
+-        <span className="lza-acts"><button type="button" className={`icon-btn sm${open ? ' active' : ''}`} aria-label={`Ajustar ${clip.name}`} aria-expanded={open} title="Volume e início" onClick={() => setOpen(!open)}><SlidersHorizontal size={15} /></button><button type="button" className={`icon-btn sm${swapping ? ' active' : ''}`} aria-label={`Substituir ${clip.name}`} aria-pressed={swapping} title="Substituir por outro" onClick={onSwap}><ArrowLeftRight size={15} /></button><button type="button" className="icon-btn sm" aria-label={`Remover ${clip.name}`} title="Remover" onClick={() => { stopPreview(); onChange(undefined); }}><Trash2 size={15} /></button></span></div>
+-        {open && <div className="lza-more"><label className="lz-range"><span>Volume<b>{Math.round((clip.volume ?? standard) * 100)}%</b></span><input type="range" min={0.05} max={1} step={0.05} value={clip.volume ?? standard} onChange={e => onChange({ ...clip, volume: Number(e.target.value) })} /></label>{kind !== 'deck' && <label className="lz-range"><span>Esperar antes de tocar<b>{(clip.delay || 0).toLocaleString('pt-BR')} s</b></span><input type="range" min={0} max={10} step={0.25} value={clip.delay || 0} onChange={e => onChange({ ...clip, delay: Number(e.target.value) || undefined })} /></label>}{kind === 'voice' && <label className="lz-field">Legenda<textarea className="input" rows={3} maxLength={MAX} defaultValue={clip.text || ''} placeholder="Escreva o que é dito, para mostrar como legenda." onBlur={e => { const text = e.target.value.trim() || undefined; if (text !== clip.text) onChange({ ...clip, text }); }} /></label>}</div>}</div>;
++        <span className="lza-acts"><button type="button" className={`icon-btn sm${open ? ' active' : ''}`} aria-label={`Ajustar ${clip.name}`} aria-expanded={open} title={kind === 'voice' ? 'Voz, texto, volume e início' : 'Volume e início'} onClick={() => setOpen(!open)}><SlidersHorizontal size={15} /></button><button type="button" className={`icon-btn sm${swapping ? ' active' : ''}`} aria-label={`Substituir ${clip.name}`} aria-pressed={swapping} title="Substituir por outro" onClick={onSwap}><ArrowLeftRight size={15} /></button><button type="button" className="icon-btn sm" aria-label={`Remover ${clip.name}`} title="Remover" onClick={() => { stopPreview(); onChange(undefined); }}><Trash2 size={15} /></button></span></div>
++        {open && <div className="lza-more"><label className="lz-range"><span>Volume<b>{Math.round((clip.volume ?? standard) * 100)}%</b></span><input type="range" min={0.05} max={1} step={0.05} value={clip.volume ?? standard} onChange={e => onChange({ ...clip, volume: Number(e.target.value) })} /></label>{kind !== 'deck' && <label className="lz-range"><span>Esperar antes de tocar<b>{(clip.delay || 0).toLocaleString('pt-BR')} s</b></span><input type="range" min={0} max={10} step={0.25} value={clip.delay || 0} onChange={e => onChange({ ...clip, delay: Number(e.target.value) || undefined })} /></label>}{kind === 'voice' && <><label className="lz-field">Texto da fala e da legenda<textarea key={clip.src} className="input" rows={3} maxLength={MAX_SPEECH} defaultValue={clip.text || ''} placeholder="Escreva o que é dito, para mostrar como legenda." onBlur={e => { const text = e.target.value.trim() || undefined; if (text !== clip.text) onChange({ ...clip, text }); }} /></label><VoiceChange id={id!} clip={clip} /></>}</div>}</div>;
+ };
+ const volumeOf = (kind: Target) => (kind === 'deck' ? 0.5 : kind === 'voice' ? 1 : 0.7);
+-const describe = (n: CanvasNode) => (n.text || n.chart?.title || n.media?.name || n.pageTitle || '').replace(/\s+/g, ' ').trim().slice(0, 24) || ({ image: 'Imagem', shape: 'Forma', icon: 'Ícone', table: 'Tabela', chart: 'Gráfico', media: 'Mídia', mosaic: 'Mosaico', draw: 'Traço', qr: 'QR Code', button: 'Botão' } as Record<string, string>)[n.kind] || 'Elemento';
+ 
+ export const AudioPanel: React.FC<{ sel: Set<string> }> = ({ sel }) => {
+     const ed = useEditor(), host = useCanvasHost(), { data, frame } = ed, audio = data.audio || {}, chosen = data.nodes.filter(n => sel.has(n.id) && n.kind !== 'frame' && !n.locked), [tab, setTab] = useState<Tab>('music'), [mood, setMood] = useState<Mood | ''>(''), [term, setTerm] = useState(''), [busy, setBusy] = useState(false), [want, setWant] = useState<Target | null>(null), [swap, setSwap] = useState<Slot | null>(null), [manage, setManage] = useState(false), [making, setMaking] = useState(false);
+@@ -108,6 +63,8 @@ export const AudioPanel: React.FC<{ sel: Set<string> }> = ({ sel }) => {
+         if (swap) { write(swap, { ...clip, volume: swap.clip.volume, delay: swap.clip.delay }); setSwap(null); host.toast('success', 'Som substituído', `${swap.where}: agora toca ${clip.name}.`); return; }
+         if (where === 'deck') { setAudio({ music: { ...clip, volume: audio.music?.volume } }); host.toast('success', 'Trilha da apresentação', `${clip.name} toca do primeiro ao último slide.`); return; }
+         if (where === 'node') { if (!chosen.length) { host.toast('info', 'Selecione um elemento', 'O som toca quando ele aparece.'); return; } setNode(chosen.map(n => n.id), { sound: clip }); host.toast('success', chosen.length > 1 ? `Som em ${chosen.length} elementos` : 'Som no elemento', 'Toca quando ele aparece no slide.'); return; }
++        // Com um elemento selecionado, a voz gravada é dele.
++        if (where === 'voice' && tab === 'voice' && chosen.length === 1) { setNode([chosen[0].id], { voice: clip }); host.toast('success', 'Narração no elemento', 'A fala começa quando ele aparece.'); return; }
+         if (!frame) { host.toast('info', 'Crie um slide primeiro'); return; }
+         setNode([frame.id], where === 'voice' ? { voice: clip } : { sound: clip }); host.toast('success', where === 'voice' ? 'Narração no slide' : 'Som no slide', where === 'voice' ? 'O slide fica na tela até a fala terminar.' : 'Toca quando o slide chega.');
+     };
+@@ -119,8 +76,8 @@ export const AudioPanel: React.FC<{ sel: Set<string> }> = ({ sel }) => {
+     const list = useMemo(() => { const words = plain(term).split(/\s+/).filter(Boolean); return SOUNDS.filter(s => (words.length ? words.every(w => plain(`${s.label} ${s.about} ${s.words} ${s.mood || ''}`).includes(w)) : s.kind === tab && (!mood || tab !== 'music' || s.mood === mood))); }, [term, tab, mood]);
+     const drop = (clip: Clip) => { stopPreview(); if (target === 'deck') setAudio({ music: undefined }); else if (target === 'node') setNode(chosen.map(n => n.id), { sound: undefined }); else if (frame) setNode([frame.id], target === 'voice' ? { voice: undefined } : { sound: undefined }); host.toast('info', 'Som removido', `${clip.name} continua na biblioteca.`); };
+     const row = (clip: Clip, about: string, extra?: React.ReactNode) => { const used = target === 'deck' ? audio.music?.src === clip.src : target === 'node' ? chosen.length > 0 && chosen.every(n => n.sound?.src === clip.src) : target === 'voice' ? frame?.voice?.src === clip.src : frame?.sound?.src === clip.src; return <div key={clip.src} className={`lza-row${used ? ' on' : ''}`} title={about}><PlayButton src={clip.src} name={clip.name} seconds={clip.seconds} /><span className="grow"><b className="ellipsis">{clip.name}</b><small className="muted ellipsis">{about}</small></span>{clip.seconds ? <small className="muted lza-time">{secondsText(clip.seconds)}</small> : null}{extra}<button type="button" className={`lza-use${used ? ' on' : ''}`} aria-pressed={used} aria-label={used ? `${clip.name} em uso: remover` : swap ? `Substituir por ${clip.name}` : `Usar ${clip.name}`} title={used ? 'Em uso. Clique para remover' : swap ? 'Substituir por este' : 'Usar'} onClick={() => (used && !swap ? drop(clip) : use(clip))}>{used ? <><Check size={15} className="ok" /><X size={15} className="no" /></> : swap ? <ArrowLeftRight size={15} /> : <Plus size={15} />}</button></div>; };
+-    const own = (audio.files || []).filter(f => !term || plain(`${f.name} ${f.text || ''}`).includes(plain(term))), shared = (ed.team.sounds || []).filter(f => f.kind === tab && (!term || plain(`${f.name} ${f.about || ''}`).includes(plain(term))) && !audio.files?.some(x => x.src === f.src)), voiced = frames.filter(f => f.voice).length;
+-    const slotsOf = (f: CanvasNode, label = ''): Slot[] => [...(f.voice ? [{ kind: 'voice' as const, id: f.id, where: `${label}Narração`, clip: f.voice }] : []), ...(f.sound ? [{ kind: 'slide' as const, id: f.id, where: `${label}Ao chegar`, clip: f.sound }] : []), ...contentOf(data.nodes, f).filter(n => n.sound).map(n => ({ kind: 'node' as const, id: n.id, where: `${label}Com “${describe(n)}”`, clip: n.sound! }))];
++    const own = (audio.files || []).filter(f => !term || plain(`${f.name} ${f.text || ''}`).includes(plain(term))), shared = (ed.team.sounds || []).filter(f => f.kind === tab && (!term || plain(`${f.name} ${f.about || ''}`).includes(plain(term))) && !audio.files?.some(x => x.src === f.src)), spoken = new Set(frames.filter(f => f.voice || contentOf(data.nodes, f).some(n => n.voice)).map(f => f.id)), voiced = spoken.size;
++    const slotsOf = (f: CanvasNode, label = ''): Slot[] => [...(f.voice ? [{ kind: 'voice' as const, id: f.id, where: `${label}Narração`, clip: f.voice }] : []), ...(f.sound ? [{ kind: 'slide' as const, id: f.id, where: `${label}Ao chegar`, clip: f.sound }] : []), ...contentOf(data.nodes, f).filter(n => n.voice).map(n => ({ kind: 'voice' as const, id: n.id, where: `${label}Fala de “${nameOf(n)}”`, clip: n.voice! })), ...contentOf(data.nodes, f).filter(n => n.sound).map(n => ({ kind: 'node' as const, id: n.id, where: `${label}Com “${nameOf(n)}”`, clip: n.sound! }))];
+     const track: Slot[] = audio.music ? [{ kind: 'deck', where: 'Trilha da apresentação', clip: audio.music }] : [], here = [...track, ...(frame ? slotsOf(frame) : [])], slots = [...track, ...frames.flatMap((f, i) => slotsOf(f, `Slide ${i + 1} · `))];
+     const slideOf = (slot: Slot) => frames.find(f => f.id === slot.id || contentOf(data.nodes, f).some(n => n.id === slot.id))?.id || '';
+     const used = (slot: Slot, onGo?: () => void) => <Used key={`${slot.kind}${slot.id || ''}`} slot={slot} icon={slot.kind === 'deck' ? Music : slot.kind === 'voice' ? Mic : Bell} swapping={same(swap, slot)} onSwap={() => startSwap(slot)} onChange={clip => { if (!clip && same(swap, slot)) setSwap(null); write(slot, clip); }} onGo={onGo} />;
+@@ -133,15 +90,17 @@ export const AudioPanel: React.FC<{ sel: Set<string> }> = ({ sel }) => {
+     return <div className="lza">
+         {manage ? <section className="lza-now"><div className="lza-head"><p className="section-label">Todos os sons</p><button type="button" className="btn ghost xs" onClick={() => setManage(false)}>Voltar</button></div>
+             {slots.map(slot => used(slot, slot.id ? () => host.goSlide?.(slideOf(slot)) : undefined))}{!slots.length && <p className="muted small">Nenhum som em uso nesta apresentação.</p>}
++            <VoiceAll />
+             {slots.length > 1 && <button type="button" className="btn ghost sm danger" onClick={() => { if (!window.confirm(`Remover os ${slots.length} sons da apresentação? Dá para voltar com Desfazer.`)) return; stopPreview(); ed.change(d => ({ ...d, audio: { ...d.audio, music: undefined }, nodes: d.nodes.map(n => (n.sound || n.voice ? { ...n, sound: undefined, voice: undefined } : n)) })); }}><Trash2 size={14} />Remover todos</button>}
+             {(audio.files || []).length > 0 && <><p className="section-label">Seus áudios</p>{audio.files!.map(f => <div key={f.src} className="lza-used"><PlayButton src={f.src} name={f.name} seconds={f.seconds} /><input className="input grow" aria-label={`Nome de ${f.name}`} defaultValue={f.name} maxLength={60} onBlur={e => { const name = e.target.value.trim(); if (name && name !== f.name) rename(f, name); else e.target.value = f.name; }} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} /><button type="button" className="icon-btn sm" aria-label={`Excluir ${f.name}`} title="Excluir" onClick={() => forget(f)}><Trash2 size={15} /></button></div>)}</>}</section>
+             : (here.length > 0 || slots.length > 0 || (audio.files || []).length > 0) && <section className="lza-now"><div className="lza-head"><p className="section-label">Tocando {index >= 0 ? `no slide ${index + 1}` : 'aqui'}</p><button type="button" className="btn ghost xs" onClick={() => setManage(true)}><ListMusic size={13} />Gerenciar{slots.length ? ` (${slots.length})` : ''}</button></div>
+                 {here.map(slot => used(slot))}{!here.length && <p className="muted small">Nada neste slide.</p>}</section>}
++        {!manage && <SpeechOrder />}
+         {voiced > 0 && <section className="lza-balance"><div className="lza-head"><p className="section-label">Equilíbrio com a voz</p><small className="muted">{{ off: 'Nada muda durante a fala', soft: 'Fundo um pouco mais baixo', medium: 'Fala em destaque', strong: 'Fundo quase some' }[audio.balance || 'medium']}</small></div><div className="seg sm" role="group" aria-label="Quanto a música e os efeitos abaixam durante a fala">{([['off', 'Desligado'], ['soft', 'Leve'], ['medium', 'Médio'], ['strong', 'Forte']] as const).map(([id, label]) => <button key={id} type="button" className={(audio.balance || 'medium') === id ? 'on' : ''} aria-pressed={(audio.balance || 'medium') === id} onClick={() => setAudio({ balance: id === 'medium' ? undefined : id })}>{label}</button>)}</div><p className="muted small">Música e efeitos abaixam quando há fala e sobem de novo nas pausas.</p></section>}
+         {swap && <div className="lza-swap" role="status"><ArrowLeftRight size={15} /><span>Escolha o que vai no lugar de <b>{swap.clip.name}</b></span><button type="button" className="btn ghost xs" onClick={() => setSwap(null)}>Cancelar</button></div>}
+         <div className="row"><button type="button" className="btn ghost sm grow" disabled={busy} onClick={() => void upload()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}Enviar áudio</button><Recorder onDone={async buffer => { const wav = await toWav(buffer); await keep(new File([wav], 'gravacao.wav', { type: 'audio/wav' }), buffer, `Gravação de ${new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}`, swap ? swap.kind : frame ? 'voice' : undefined); }} /></div>
+         <div className="seg sm lza-tabs" role="tablist" aria-label="Tipo de áudio">{([['music', 'Músicas', Music], ['effect', 'Efeitos', PartyPopper], ['voice', 'Voz por IA', null]] as const).map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{Icon ? <Icon size={14} /> : <AiMark size={16} plain />}{label}</button>)}</div>
+-        {tab === 'voice' ? <VoiceForm frame={frame} onReady={remember} onUse={clip => use(clip, 'voice')} /> : <>
++        {tab === 'voice' ? <VoiceForm sel={sel} onSwap={swap ? clip => use(clip, 'voice') : undefined} /> : <>
+             {making ? <section className="lza-box"><div className="lza-head"><p className="section-label">{tab === 'music' ? 'Música com a GCP IA' : 'Efeito com a GCP IA'}</p><button type="button" className="icon-btn sm" aria-label="Fechar a criação" onClick={() => setMaking(false)}><X size={15} /></button></div><SoundMaker sel={sel} kind={tab} /></section> : !host.aiSetup && <button type="button" className="btn ghost sm block lza-create" onClick={() => setMaking(true)}><AiMark size={20} />{tab === 'music' ? 'Criar música com a IA' : 'Criar efeito com a IA'}</button>}
+             <label className="lza-search"><Search size={15} /><input type="search" className="input" value={term} placeholder="Tema, instrumento ou clima" aria-label="Buscar áudio" onChange={e => setTerm(e.target.value)} /></label>
+             {tab === 'music' && !term && <div className="lza-pills" role="group" aria-label="Clima">{([['', 'Todas'], ...MOODS] as ['' | Mood, string][]).map(([id, label]) => <button key={id} type="button" className={mood === id ? 'on' : ''} aria-pressed={mood === id} onClick={() => setMood(id)}>{label}</button>)}</div>}
+@@ -151,6 +110,6 @@ export const AudioPanel: React.FC<{ sel: Set<string> }> = ({ sel }) => {
+             <div className="lza-list">{list.map(bank)}</div>{!list.length && !own.length && !shared.length && <p className="muted small">Nada com “{term}”. Tente um clima, como “calma”, ou um instrumento, como “violão”.</p>}
+             <p className="muted small">As músicas e os efeitos foram compostos para o sistema: use sem pagar direitos.</p></>}
+         <section><p className="section-label">Ao apresentar</p><label className="check"><input type="checkbox" checked={Boolean(audio.auto)} onChange={e => setAudio({ auto: e.target.checked || undefined })} />Passar os slides sozinha</label><label className="check"><input type="checkbox" checked={Boolean(audio.captions)} onChange={e => setAudio({ captions: e.target.checked || undefined })} />Mostrar legendas da narração</label>
+-            {frames.length > 1 && <div className="lza-slides" aria-label="Narração por slide">{frames.map((f, i) => <span key={f.id} className={`${f.voice ? 'ok' : ''}${f.id === frame?.id ? ' on' : ''}`} title={`${slideName(f, i)}: ${f.voice ? 'com narração' : 'sem narração'}`}>{i + 1}</span>)}<small className="muted">{voiced} de {frames.length} slides com narração</small></div>}</section>
++            {frames.length > 1 && <div className="lza-slides" aria-label="Narração por slide">{frames.map((f, i) => <span key={f.id} className={`${spoken.has(f.id) ? 'ok' : ''}${f.id === frame?.id ? ' on' : ''}`} title={`${slideName(f, i)}: ${spoken.has(f.id) ? 'com narração' : 'sem narração'}`}>{i + 1}</span>)}<small className="muted">{voiced} de {frames.length} slides com narração</small></div>}</section>
+     </div>;
+ };
+diff --git a/components/workspace/Presentations/canvas/CanvasEditor.tsx b/components/workspace/Presentations/canvas/CanvasEditor.tsx
+index 7bdbf4f..11b347b 100644
+--- a/components/workspace/Presentations/canvas/CanvasEditor.tsx
++++ b/components/workspace/Presentations/canvas/CanvasEditor.tsx
+@@ -1,7 +1,7 @@
+ /** Editor de apresentações: slides em sequência ou quadro livre, com os mesmos recursos nos dois. */
+ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { updateDoc } from 'firebase/firestore';
+-import { AppWindow, Clapperboard, ArrowLeft, ArrowRight, BookMarked, BotMessageSquare, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ClipboardPaste, CloudOff, Copy, CopyPlus, Proportions, Download, Eraser, Eye, EyeOff, FileText, FileUp, FolderInput, Frame, Grid2x2, Group, Hand, Highlighter, History, ImageDown, ImageUp, LayoutGrid, Link2, ListOrdered, Loader2, Lock, LockOpen, Maximize, Minimize, Minus, MousePointer2, MoveRight, Paintbrush, PaintBucket, PanelBottom, PanelTop, Pencil, Pipette, Plus, Presentation, QrCode, Redo2, Ruler, Rows3, Scissors, ScanFace, Shapes, Signature, Slash, SlidersHorizontal, StickyNote, Table2, Timer, Trash2, Type, Undo2, Ungroup, Users, Video, Waypoints, Workflow, X, type LucideIcon, AudioLines, Music, Volume2 } from 'lucide-react';
++import { AppWindow, Blend, Clapperboard, ArrowLeft, ArrowRight, BookMarked, BotMessageSquare, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ClipboardPaste, CloudOff, Copy, CopyPlus, Proportions, Download, Eraser, Eye, EyeOff, FileText, FileUp, FolderInput, Frame, Grid2x2, Group, Hand, Highlighter, History, ImageDown, ImageUp, LayoutGrid, Link2, ListOrdered, Loader2, Lock, LockOpen, Maximize, Minimize, Minus, MousePointer2, MoveRight, Paintbrush, PaintBucket, PanelBottom, PanelTop, Pencil, Pipette, Plus, Presentation, QrCode, Redo2, Ruler, Rows3, Scissors, ScanFace, Shapes, Signature, Slash, SlidersHorizontal, StickyNote, Table2, Timer, Trash2, Type, Undo2, Ungroup, Users, Video, Waypoints, Workflow, X, type LucideIcon, AudioLines, Mic, Music, Volume2 } from 'lucide-react';
+ import type { Project, TeamMember } from '../../../../types';
+ import { useToast } from '../../../context/ToastContext';
+ import { pageLinkHref } from '../../Docs/page/pageLinks';
+@@ -41,7 +41,9 @@ import { SHAPES, shapePath } from './shapes';
+ import { CLIP, clipOf, isDeckFile, keepClip, lastClip } from './slideClip';
+ import { slideNodes, Stage, type StageApi, type Tool, type ToolOptions } from './Stage';
+ import { changeLibrary, createCanvasDeck, keepFonts, pagePreviews, readLibrary, uploadEmbedded, uploadTo, type Library } from './store';
++import { wordsOf } from './speech';
+ import { Thumb } from './Thumb';
++import { TransitionCard, transitionName } from './Transitions';
+ import { ColorPanel, ContextBar, ContextMenu, QuickBar, type Actions, type MenuEntry } from './Toolbar';
+ import { uid, type CanvasData, type CanvasEdge, type CanvasNode, type Clip, type NodeChart } from './types';
+ import { recoverSlide } from './versionDiff';
+@@ -88,7 +90,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ deckId, ownerId, cur
+     const institutionId = info?.institutionId || currentUser.institutionId || '';
+     const stage = useRef<StageApi>(null), root = useRef<HTMLDivElement>(null), strip = useRef<HTMLDivElement>(null), zone = useRef<'stage' | 'strip'>('stage'), mouse = useRef<Point | null>(null), brush = useRef<((n: CanvasNode) => CanvasNode) | null>(null), opened = useRef(false), /** No Mac, Ctrl+clique chega como menu de contexto: aqui vale como seleção. */ macPick = useRef(0);
+     const [activeId, setActiveId] = useState(''), [picked, setPicked] = useState<Set<string>>(new Set()), [sel, setSelState] = useState<Set<string>>(new Set()), [edit, setEditing] = useState<string | null>(null), [tool, setTool] = useState<Tool>('select'), [options, setOptions] = useState<ToolOptions>({ color: '#1f2937', size: 4, edge: 'curve', shape: { shape: 'rect', corner: 'rounded' } });
+-    const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 0.5 }), [aiSound, setAiSound] = useState<'music' | 'effect' | undefined>(), [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth > 1100 ? 'layouts' : null)), [notes, setNotes] = useState(false), [pagesOn, setPagesOn] = useState(true), [grid, setGrid] = useState(false), [full, setFull] = useState(false), [painting, setPainting] = useState(false), [cells, setCells] = useState<CellRange | null>(null), [framing, setFraming] = useState<Framing | null>(null), [part, setPart] = useState<number | null>(null), [photoTab, setPhotoTab] = useState<'frames' | 'mosaic'>('frames'), rulesOn = useMeasure(), [fontsReady, setFontsReady] = useState(0), [pagesMap, setPagesMap] = useState<Map<string, PagePreview>>(new Map());
++    const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 0.5 }), [passage, setPassage] = useState<{ id: string; anchor: HTMLElement } | null>(null), [aiSound, setAiSound] = useState<'music' | 'effect' | 'voice' | undefined>(), [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth > 1100 ? 'layouts' : null)), [notes, setNotes] = useState(false), [pagesOn, setPagesOn] = useState(true), [grid, setGrid] = useState(false), [full, setFull] = useState(false), [painting, setPainting] = useState(false), [cells, setCells] = useState<CellRange | null>(null), [framing, setFraming] = useState<Framing | null>(null), [part, setPart] = useState<number | null>(null), [photoTab, setPhotoTab] = useState<'frames' | 'mosaic'>('frames'), rulesOn = useMeasure(), [fontsReady, setFontsReady] = useState(0), [pagesMap, setPagesMap] = useState<Map<string, PagePreview>>(new Map());
+     const [title, setTitle] = useState(''), [team_, setTeamLib] = useState<Library>(EMPTY), [mine, setMine] = useState<Library>(EMPTY), [menu, setMenu] = useState<{ at: Point; ids: string[]; slides?: boolean } | null>(null), [dialog, setDialog] = useState<{ kind: 'image' | 'chart' | 'table' | 'qr' | 'gallery' | 'formula'; id: string; cut?: boolean; cell?: number } | { kind: 'slides'; file?: File } | { kind: 'size' | 'versions' | 'sign' | 'diagrams' | 'content' | 'font' | 'video' | 'keys' | 'save' | 'saveMine' | 'edgeLabel' | 'newTable' | 'newQr' | 'link' | 'newLink' } | null>(null), [show, setShow] = useState<{ start?: string; record?: boolean } | null>(null), [busy, setBusy] = useState(''), [exportOpen, setExportOpen] = useState<HTMLElement | null>(null);
+     const style = data ? styleOf(data) : styleOf({}), frames = useMemo(() => (data ? framesOf(data.nodes) : []), [data?.nodes]), free = data?.view === 'free', frame = frames.find(f => f.id === activeId) || frames[0], index = frame ? frames.indexOf(frame) : -1;
+     const toast = useCallback<CanvasHost['toast']>((type, name, message) => addToast({ type, title: name, message }), [addToast]);
+@@ -315,7 +317,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ deckId, ownerId, cur
+     /** Som que toca quando o elemento aparece. */
+     const soundMenu = (items: CanvasNode[]): MenuEntry => {
+         const ids = new Set(items.map(n => n.id)), now = items.length && items.every(n => n.sound?.src === items[0].sound?.src) ? items[0].sound : undefined, give = (sound?: Clip) => { room.change(d => ({ ...d, nodes: d.nodes.map(n => (ids.has(n.id) && !n.locked ? { ...n, sound } : n)) })); if (sound) void import('./SoundPlayer').then(m => m.preview(sound.src)).catch(error => console.error('[Apresentações] som', error)); };
+-        return { icon: Volume2, label: 'Som', disabled: items.every(n => n.locked), items: [{ icon: AudioLines, label: 'Criar com a IA', run: () => { setAiSound(undefined); setTimeout(() => setAiSound('effect')); setPanel('ai'); } }, { icon: Music, label: 'Ver todos os sons', run: () => setPanel('audio') }, null, ...QUICK_SOUNDS.map(([id, name, seconds]) => ({ label: name, on: now?.src === `som:${id}`, run: () => give({ src: `som:${id}`, name, seconds }) })), ...(items.some(n => n.sound) ? [null, { icon: Trash2, label: 'Tirar o som', danger: true, run: () => give() }] : [])] };
++        const create = (kind: 'effect' | 'voice') => () => { setAiSound(undefined); setTimeout(() => setAiSound(kind)); setPanel('ai'); }, written = items.filter(wordsOf).length, spoken = items.filter(n => n.voice), hush = () => room.change(d => ({ ...d, nodes: d.nodes.map(n => (ids.has(n.id) && !n.locked && n.voice ? { ...n, voice: undefined } : n)) }));
++        return { icon: Volume2, label: 'Som', disabled: items.every(n => n.locked), items: [{ icon: Mic, label: written > 1 ? `Narrar os ${written} textos` : written ? 'Narrar este texto' : 'Narrar com a IA', run: create('voice') }, ...(spoken.length ? [{ icon: SlidersHorizontal, label: 'Trocar a voz ou a ordem', run: () => setPanel('audio') }, { icon: Trash2, label: 'Tirar a narração', danger: true, run: hush }] : []), null, { icon: AudioLines, label: 'Criar efeito com a IA', run: create('effect') }, { icon: Music, label: 'Ver todos os sons', run: () => setPanel('audio') }, null, ...QUICK_SOUNDS.map(([id, name, seconds]) => ({ label: name, on: now?.src === `som:${id}`, run: () => give({ src: `som:${id}`, name, seconds }) })), ...(items.some(n => n.sound) ? [null, { icon: Trash2, label: 'Tirar o som', danger: true, run: () => give() }] : [])] };
+     };
+     const stageMenu = (): (MenuEntry | null)[] => {
+         const one = chosen.length === 1 ? chosen[0] : null, items = chosen.filter(n => n.kind !== 'frame'), locked = chosen.some(n => n.locked);
+@@ -336,7 +339,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ deckId, ownerId, cur
+             onClick={e => pickSlide(e, f.id)} onDoubleClick={() => { if (big) setGrid(false); }} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); pickSlide(e as unknown as React.MouseEvent, f.id); } if (e.key === 'Enter' && big) setGrid(false); }} onContextMenu={e => { e.preventDefault(); if (e.ctrlKey) { pickSlide(e, f.id); return; } zone.current = 'strip'; const ids = picked.has(f.id) && picked.size > 1 ? targets() : [f.id]; if (ids.length === 1) { setPicked(new Set(ids)); go(f.id); } setMenu({ at: { x: e.clientX, y: e.clientY }, ids, slides: true }); }}
+             onDragStart={e => { if (!picked.has(f.id)) setPicked(new Set([f.id])); e.dataTransfer.setData('gcp/slide', f.id); if (others?.length) e.dataTransfer.setData(CLIP, packed({ slides: true, from: deckId, ...slideCopy(picked.has(f.id) ? targets() : [f.id]) }).json); e.dataTransfer.effectAllowed = 'copyMove'; }} onDragOver={e => { if (e.dataTransfer.types.includes('gcp/slide')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.dataset.drop = e.clientX > r.left + r.width / 2 ? 'after' : 'before'; } }} onDragLeave={e => { delete e.currentTarget.dataset.drop; }}
+             onDrop={e => { e.preventDefault(); const side = e.currentTarget.dataset.drop; delete e.currentTarget.dataset.drop; const id = e.dataTransfer.getData('gcp/slide'); if (!id) return; const ids = picked.has(id) ? targets() : [id]; const before = side === 'after' ? frames.slice(i + 1).find(x => !ids.includes(x.id))?.id || null : ids.includes(f.id) ? undefined : f.id; if (before !== undefined) moveSlides(ids, before); }}>
+-            <Thumb nodes={contents.get(f.id) || []} edges={still!.edges} frame={still!.nodes.find(n => n.id === f.id) || f} ctx={ctx} scope={`t${big ? 'g' : ''}${i}`} /><span className="lz-pagenum">{i + 1}</span>{f.hidden && <EyeOff size={14} className="lz-pageoff" aria-label="Não aparece na apresentação" />}{(f.voice || f.sound) && <Volume2 className="lz-pagesound" aria-label={f.voice ? 'Com narração' : 'Com som'} />}<PeersOnSlide peers={room.peers} slideId={f.id} />{big && <small className="ellipsis">{slideName(f, i)}</small>}
++            <Thumb nodes={contents.get(f.id) || []} edges={still!.edges} frame={still!.nodes.find(n => n.id === f.id) || f} ctx={ctx} scope={`t${big ? 'g' : ''}${i}`} /><span className="lz-pagenum">{i + 1}</span>{f.hidden && <EyeOff size={14} className="lz-pageoff" aria-label="Não aparece na apresentação" />}{(f.voice || f.sound || contents.get(f.id)?.some(n => n.voice)) && <Volume2 className="lz-pagesound" aria-label={f.voice || contents.get(f.id)?.some(n => n.voice) ? 'Com narração' : 'Com som'} />}<PeersOnSlide peers={room.peers} slideId={f.id} />{big && <small className="ellipsis">{slideName(f, i)}</small>}
++            {i > 0 && (() => { const own = f.slideTr, now = own || data.present?.transition || 'fly', label = `Transição do slide ${i} para o ${i + 1}: ${transitionName(now)}`, stop = (e: React.SyntheticEvent) => e.stopPropagation(); return <button type="button" className={`lz-passage${now === 'none' ? ' empty' : own ? ' own' : ''}${passage?.id === f.id ? ' open' : ''}`} title={label} aria-label={label} aria-haspopup="dialog" draggable onDragStart={e => { e.preventDefault(); e.stopPropagation(); }} onDoubleClick={stop} onKeyDown={stop} onClick={e => { e.stopPropagation(); setPassage(passage?.id === f.id ? null : { id: f.id, anchor: e.currentTarget }); }}>{now === 'none' ? <Plus size={14} /> : <Blend size={14} />}</button>; })()}
+         </div>)}
+         <button type="button" className="lz-newpage" aria-label="Novo slide" title="Novo slide" onClick={() => addSlides([{ layout: frames.length ? 'blank' : 'cover', ...(frames.length ? {} : { title: 'Título', subtitle: 'Subtítulo' }) }])}><Plus size={22} /></button><button type="button" className="lz-newpage" aria-label="Importar slides" title="Importar slides de um arquivo ou de outra apresentação" onClick={() => setDialog({ kind: 'slides' })}><FileUp size={20} /></button></div>;
+     const dock = (id: Tool, Icon: LucideIcon, label: string) => <button key={id + label} type="button" className={`lz-tool${tool === id ? ' on' : ''}`} title={label} aria-label={label} aria-pressed={tool === id} onClick={() => setTool(tool === id ? 'select' : id)}><Icon size={19} /></button>;
+@@ -358,6 +362,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ deckId, ownerId, cur
+                 {!ownerId && <PeopleButton me={{ id: currentUser.id, name: currentUser.name, avatarUrl: currentUser.avatarUrl }} peers={room.peers} nodes={data.nodes} onGo={id => { setPicked(new Set([id])); go(id); }} />}{ownerId && <Lock size={15} aria-label="Só você vê" />}
+                 <button type="button" className={`btn ghost sm${panel === 'ai' ? ' active' : ''}`} onClick={() => { setAiSound(undefined); setPanel(panel === 'ai' ? null : 'ai'); }}><AiMark size={19} plain /><span className="hide-xs">IA</span></button>
+                 <button type="button" className="btn ghost sm" aria-expanded={Boolean(exportOpen)} aria-label="Exportar" onClick={e => setExportOpen(exportOpen ? null : e.currentTarget)}><Download size={16} /><span className="hide-xs">Exportar</span><ChevronDown size={13} /></button>
++                <Popover anchor={passage?.anchor || null} open={Boolean(passage)} onClose={() => setPassage(null)}>{passage && <TransitionCard key={passage.id} data={data} pages={pagesMap} to={passage.id} onChange={room.change} onClose={() => setPassage(null)} />}</Popover>
+                 <Popover anchor={exportOpen} open={Boolean(exportOpen)} onClose={() => setExportOpen(null)}><div className="menu">{([['PDF', 'Um slide por página', () => void exportAs('pdf')], ['PowerPoint (.pptx)', 'Textos e formas editáveis', () => void exportAs('pptx')], ['Vídeo', 'Com animações e transições', () => { setExportOpen(null); setDialog({ kind: 'video' }); }], ['Imagem deste slide', 'PNG', () => void exportAs('png')], ['Todos os slides em imagens', 'PNG em um arquivo .zip', () => void exportAs('pngs')]] as [string, string, () => void][]).map(([label, detail, run]) => <button key={label} type="button" className="menu-item" disabled={Boolean(busy)} onClick={run}><span className="grow"><b>{label}</b><br /><small className="muted">{detail}</small></span></button>)}
+                     <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '6px 0 10px' }} /><p className="field-label" style={{ padding: '0 8px' }}>Illustrator, InDesign, Inkscape e GIMP</p>{frames.length > 1 && <div className="seg sm" role="group" aria-label="Páginas do arquivo vetorial" style={{ margin: '4px 8px' }}><button type="button" className={oneVector ? 'on' : ''} aria-pressed={oneVector} onClick={() => setOneVector(true)}>Este slide</button><button type="button" className={oneVector ? '' : 'on'} aria-pressed={!oneVector} onClick={() => setOneVector(false)}>Todos</button></div>}
+                     {([['PDF vetorial', 'Letras em curvas, para gráfica e edição', 'pdf-vector'], ['SVG em curvas', 'Abre idêntico em qualquer programa', 'svg-curves'], ['SVG com textos editáveis', 'Precisa das mesmas fontes instaladas', 'svg-text']] as [string, string, ExportKind][]).map(([label, detail, kind]) => <button key={kind} type="button" className="menu-item" disabled={Boolean(busy)} onClick={() => void exportAs(kind, oneVector)}><span className="grow"><b>{label}</b><br /><small className="muted">{detail}</small></span></button>)}{Boolean(data.recordings?.length) && <><hr /><p className="field-label" style={{ padding: '0 8px' }}>Gravações guardadas</p>{data.recordings!.map(item => <div key={item.id} className="lz-recitem"><a className="grow ellipsis" href={item.url} target="_blank" rel="noopener noreferrer" title={item.name}>{item.name}</a><span className="muted">{clock(item.seconds)}</span><button type="button" className="icon-btn sm" aria-label={`Tirar ${item.name} da lista`} title="Tirar da lista" onClick={() => room.change(d => ({ ...d, recordings: d.recordings?.filter(x => x.id !== item.id) }))}><Trash2 size={14} /></button></div>)}</>}</div></Popover>
+@@ -367,7 +372,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ deckId, ownerId, cur
+             <div className="lz-body">
+                 <nav className="lz-rail" aria-label="Painéis"><button type="button" className={`lz-railai${panel === 'ai' ? ' on' : ''}`} aria-pressed={panel === 'ai'} title="Criar, escrever e ajustar com a IA do GCP" onClick={() => { setAiSound(undefined); setPanel(panel === 'ai' ? null : 'ai'); }}><AiMark size={30} /><span>GCP IA</span></button>{PANELS.map(([id, Icon, label]) => <button key={id} type="button" className={panel === id ? 'on' : ''} aria-pressed={panel === id} title={label} onClick={() => setPanel(panel === id ? null : id)}><Icon size={20} /><span>{label}</span></button>)}<button type="button" title="Listas, processos, mapas mentais e mais" onClick={() => setDialog({ kind: 'diagrams' })}><Workflow size={20} /><span>Diagramas</span></button><button type="button" title="Páginas, bases, orçamentos e PowerPoint" onClick={() => setDialog({ kind: 'content' })}><FolderInput size={20} /><span>Conteúdo</span></button></nav>
+                 {panel && <aside className="lz-panel" aria-label="Painel"><div className="row"><b className="grow">{panel === 'ai' ? 'GCP IA' : panel === 'animate' ? 'Animação' : panel === 'photo' ? 'Molduras e colagens' : PANELS.find(p => p[0] === panel)?.[2]}</b><button type="button" className="icon-btn sm" aria-label="Fechar painel" onClick={() => setPanel(null)}><X size={16} /></button></div>
+-                    <div className="lz-panelbody">{panel === 'ai' ? <Suspense fallback={<Loader2 className="animate-spin" size={18} />}><AiPanel sel={sel} brand={brand} title={title} onPreview={showProposal} start={aiSound} /></Suspense> : panel === 'animate' ? <AnimatePanel data={data} nodes={chosen} frame={frame} onNodes={actions.patch} onFrame={(patch, all) => setFrames(new Set(all ? frames.map(f => f.id) : frame ? [frame.id] : []), patch)} onSound={() => setPanel('audio')} onPresent={patch => room.change(d => ({ ...d, present: { transition: 'fly', duration: 1.2, ...d.present, ...patch } }))} onOrder={() => { if (!frame) return; const list = contentOf(data.nodes, frame).filter(n => n.w * n.h < frame.w * frame.h * 0.8).sort((a, b) => a.y - b.y || a.x - b.x), at = new Map(list.map((n, i) => [n.id, i])); room.change(d => ({ ...d, nodes: d.nodes.map(n => (at.has(n.id) ? { ...n, anim: n.anim && n.anim !== 'none' ? n.anim : 'slide-up', animDelay: 0.2 + at.get(n.id)! * 0.18 } : n)) })); }} /> : panel === 'photo' ? <PhotoPanel sel={sel} startTab={photoTab} /> : <PanelBody id={panel} sel={panel === 'images' || panel === 'mockups' || panel === 'brand' || panel === 'audio' ? sel : undefined} />}</div></aside>}
++                    <div className="lz-panelbody">{panel === 'ai' ? <Suspense fallback={<Loader2 className="animate-spin" size={18} />}><AiPanel sel={sel} brand={brand} title={title} onPreview={showProposal} start={aiSound} /></Suspense> : panel === 'animate' ? <AnimatePanel data={data} nodes={chosen} frame={frame} onNodes={actions.patch} onFrame={(patch, all) => setFrames(new Set(all ? frames.map(f => f.id) : frame ? [frame.id] : []), patch)} onSound={() => setPanel('audio')} onChange={room.change} onTransition={(id, anchor) => setPassage({ id, anchor })} onPresent={patch => room.change(d => ({ ...d, present: { transition: 'fly', duration: 1.2, ...d.present, ...patch } }))} onOrder={() => { if (!frame) return; const list = contentOf(data.nodes, frame).filter(n => n.w * n.h < frame.w * frame.h * 0.8).sort((a, b) => a.y - b.y || a.x - b.x), at = new Map(list.map((n, i) => [n.id, i])); room.change(d => ({ ...d, nodes: d.nodes.map(n => (at.has(n.id) ? { ...n, anim: n.anim && n.anim !== 'none' ? n.anim : 'slide-up', animDelay: 0.2 + at.get(n.id)! * 0.18 } : n)) })); }} /> : panel === 'photo' ? <PhotoPanel sel={sel} startTab={photoTab} /> : <PanelBody id={panel} sel={panel === 'images' || panel === 'mockups' || panel === 'brand' || panel === 'audio' ? sel : undefined} />}</div></aside>}
+                 <div className="lz-main">
+                     <div className="lz-barrow"><ContextBar data={data} nodes={chosen} edge={edge} frame={frame} text={edit ? stage.current?.text || null : null} brand={brand && { colors: brand.colors, fonts: [brand.head, brand.body] }} used={used} actions={actions} onCells={Boolean(cells)} table={photoActs ? <PhotoBar a={photoActs} /> : tableActs && <TableBar a={tableActs} palette={{ style, brand: brand?.colors, used }} brandFonts={brand && [brand.head, brand.body]} onFont={() => setDialog({ kind: 'font' })} />} /></div>
+                     <div className="lz-work" onPointerDown={() => { zone.current = 'stage'; }} onPointerMove={e => { const el = stage.current?.element(); if (!el) return; const r = el.getBoundingClientRect(); mouse.current = { x: (e.clientX - r.left - camera.x) / camera.zoom, y: (e.clientY - r.top - camera.y) / camera.zoom }; }}>
+diff --git a/components/workspace/Presentations/canvas/Dialogs.tsx b/components/workspace/Presentations/canvas/Dialogs.tsx
+index 39231da..dede13d 100644
+--- a/components/workspace/Presentations/canvas/Dialogs.tsx
++++ b/components/workspace/Presentations/canvas/Dialogs.tsx
+@@ -8,7 +8,8 @@ import { addCustomFonts, FONTS, fontStack, loadFonts } from './fonts';
+ import { framesOf, slideName, strokePath } from './geometry';
+ import { canvasFile, imageCanvas, removeBackground, trim } from './images';
+ import { chartColumns, fitType, readTable, toNumber } from './table';
+-import { uid, type CanvasData, type CanvasNode, type ChartLink, type NodeChart, type PresentSettings, type Transition } from './types';
++import { TransitionList, TransitionPick } from './Transitions';
++import { uid, type CanvasData, type CanvasNode, type ChartLink, type NodeChart, type PresentSettings } from './types';
+ import { Modal, pickFile, Select, useCanvasHost } from './ui';
+ 
+ // ---------------------------------------------------------------- assinatura
+@@ -121,20 +122,20 @@ export const ChartDialog: React.FC<{ node: CanvasNode; /** Tabelas desta apresen
+ };
+ 
+ // ---------------------------------------------------------------- animação
+-export const TRANSITIONS: [Transition, string][] = [['fly', 'Voo contínuo'], ['smooth', 'Deslizar pela tela'], ['slide', 'Empurrar'], ['fade', 'Esmaecer'], ['none', 'Sem transição']];
+ const ANIMS: [NonNullable<CanvasNode['anim']>, string][] = [['none', 'Nenhuma'], ['fade', 'Surgir'], ['slide-up', 'Subir'], ['slide-left', 'Da direita'], ['zoom', 'Ampliar'], ['pop', 'Saltar'], ['spin', 'Girar'], ['pulse', 'Pulsar'], ['float', 'Flutuar'], ['wiggle', 'Balançar']];
+-export const AnimatePanel: React.FC<{ data: CanvasData; nodes: CanvasNode[]; frame?: CanvasNode; onNodes: (patch: Partial<CanvasNode>) => void; onFrame: (patch: Partial<CanvasNode>, all?: boolean) => void; onPresent: (patch: Partial<PresentSettings>) => void; onOrder: () => void; /** Abre o painel de áudio. */ onSound: () => void }> = ({ data, nodes, frame, onNodes, onFrame, onPresent, onOrder, onSound }) => {
++export const AnimatePanel: React.FC<{ data: CanvasData; nodes: CanvasNode[]; frame?: CanvasNode; onNodes: (patch: Partial<CanvasNode>) => void; onFrame: (patch: Partial<CanvasNode>, all?: boolean) => void; onPresent: (patch: Partial<PresentSettings>) => void; onOrder: () => void; /** Abre o painel de áudio. */ onSound: () => void; onChange: (edit: (d: CanvasData) => CanvasData) => void; /** Abre a janela da passagem para um slide. */ onTransition: (id: string, anchor: HTMLElement) => void }> = ({ data, nodes, frame, onNodes, onFrame, onPresent, onOrder, onSound, onChange, onTransition }) => {
+     const present = data.present || { transition: 'fly', duration: 1.2 }, items = nodes.filter(n => n.kind !== 'frame'), first = items[0];
+     return <div className="stack">
+         {first ? <><p className="section-label">Entrada {items.length > 1 ? `dos ${items.length} elementos` : 'do elemento'}</p><div className="anim-grid">{ANIMS.map(([id, label]) => <button key={id} type="button" className={`anim-opt${(first.anim || 'none') === id ? ' on' : ''}`} onClick={() => onNodes({ anim: id === 'none' ? undefined : id })}><span className={`anim-demo d-${id}`} /><small>{label}</small></button>)}</div>
+-            {first.anim && first.anim !== 'none' && <><label className="lz-range"><span>Duração<b>{(first.animDur || 0.7).toLocaleString('pt-BR')} s</b></span><input type="range" min={0.2} max={3} step={0.1} value={first.animDur || 0.7} onChange={e => onNodes({ animDur: Number(e.target.value) })} /></label><label className="lz-range"><span>Começa em<b>{first.animDelay === undefined ? 'automático' : `${first.animDelay.toLocaleString('pt-BR')} s`}</b></span><input type="range" min={0} max={15} step={0.25} value={first.animDelay ?? 0} onChange={e => onNodes({ animDelay: Number(e.target.value) })} /></label>{first.animDelay !== undefined && <button type="button" className="btn ghost xs" onClick={() => onNodes({ animDelay: undefined })}>Voltar ao automático</button>}</>}
++            {first.anim && first.anim !== 'none' && <><label className="lz-range"><span>Duração<b>{(first.animDur || 0.7).toLocaleString('pt-BR')} s</b></span><input type="range" min={0.2} max={3} step={0.1} value={first.animDur || 0.7} onChange={e => onNodes({ animDur: Number(e.target.value) })} /></label><label className="lz-range"><span>Começa em<b>{first.animDelay === undefined ? 'automático' : `${first.animDelay.toLocaleString('pt-BR')} s`}</b></span><input type="range" min={0} max={15} step={0.25} value={first.animDelay ?? 0} onChange={e => onNodes({ animDelay: Number(e.target.value) })} /></label>{first.animDelay !== undefined && <button type="button" className="btn ghost xs" onClick={() => onNodes({ animDelay: undefined })}>Voltar ao automático</button>}{first.voice && frame?.talk?.show && <p className="muted small">Neste slide, ele aparece quando a sua fala começa. Mude em Áudio, Ordem das falas.</p>}</>}
+             {first.kind === 'media' && first.media?.type !== 'youtube' && <label className="check"><input type="checkbox" checked={Boolean(first.media?.auto)} onChange={e => onNodes({ media: { ...first.media!, auto: e.target.checked || undefined } })} />Tocar sozinho quando o slide chega, também no vídeo</label>}
+             {data.view === 'free' && framesOf(data.nodes).length > 0 && <><p className="section-label">Aparece em</p><div className="ps-slides">{framesOf(data.nodes).map((f, i) => <label key={f.id} className="ps-slide"><input type="checkbox" checked={Boolean(first.slides?.includes(f.id))} onChange={e => { const next = e.target.checked ? [...(first.slides || []), f.id] : (first.slides || []).filter(id => id !== f.id); onNodes({ slides: next.length ? next : undefined }); }} /><span className="ellipsis">{i + 1}. {slideName(f, i)}</span></label>)}</div><p className="muted small">Sem nada marcado, aparece na moldura em que está.</p></>}</>
+             : <><p className="muted small">Selecione elementos para animar a entrada de cada um.</p><button type="button" className="btn ghost sm" onClick={onOrder}>Animar todos deste slide em sequência</button></>}
+-        {frame && <><p className="section-label">Este slide</p><label className="lz-field">Transição ao chegar<select className="input" value={frame.slideTr || ''} onChange={e => onFrame({ slideTr: (e.target.value || undefined) as Transition })}><option value="">Igual à apresentação</option>{TRANSITIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label><label className="lz-range"><span>Tempo no vídeo<b>{(frame.hold || 5).toLocaleString('pt-BR')} s</b></span><input type="range" min={1} max={60} value={frame.hold || 5} onChange={e => onFrame({ hold: Number(e.target.value) })} /></label><button type="button" className="btn ghost xs" onClick={() => onFrame({ slideTr: frame.slideTr, hold: frame.hold }, true)}>Aplicar a todos os slides</button></>}
+-        <button type="button" className="btn ghost sm block" onClick={onSound}><Volume2 size={15} />{items.length ? first.sound ? `Som: ${first.sound.name}` : 'Pôr um som na entrada' : frame?.voice ? 'Narração e sons deste slide' : 'Pôr som ou narração no slide'}</button>
+-        <p className="section-label">Apresentação</p><label className="lz-field">Transição<select className="input" value={present.transition} onChange={e => onPresent({ transition: e.target.value as Transition })}>{TRANSITIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label><label className="lz-range"><span>Duração da transição<b>{present.duration.toLocaleString('pt-BR')} s</b></span><input type="range" min={0.2} max={4} step={0.1} value={present.duration} onChange={e => onPresent({ duration: Number(e.target.value) })} /></label>
++        {frame && <><p className="section-label">Este slide</p><TransitionPick label="Transição ao chegar" value={frame.slideTr} inherit={present.transition} onPick={slideTr => onFrame({ slideTr })} /><label className="lz-range"><span>Tempo no vídeo<b>{(frame.hold || 5).toLocaleString('pt-BR')} s</b></span><input type="range" min={1} max={60} value={frame.hold || 5} onChange={e => onFrame({ hold: Number(e.target.value) })} /></label><button type="button" className="btn ghost xs" onClick={() => onFrame({ slideTr: frame.slideTr, hold: frame.hold }, true)}>Aplicar a todos os slides</button></>}
++        <button type="button" className="btn ghost sm block" onClick={onSound}><Volume2 size={15} />{items.length ? first.voice ? 'Narração e som do elemento' : first.sound ? `Som: ${first.sound.name}` : 'Pôr som ou narração no elemento' : frame?.voice ? 'Narração e sons deste slide' : 'Pôr som ou narração no slide'}</button>
++        <p className="section-label">Apresentação</p><TransitionPick label="Transição" value={present.transition} onPick={transition => onPresent({ transition: transition || 'fly' })} /><label className="lz-range"><span>Duração da transição<b>{present.duration.toLocaleString('pt-BR')} s</b></span><input type="range" min={0.2} max={4} step={0.1} value={present.duration} onChange={e => onPresent({ duration: Number(e.target.value) })} /></label>
+         <label className="lz-field">Cronômetro<select className="input" value={present.timer?.mode || 'off'} onChange={e => onPresent({ timer: { mode: e.target.value as 'off', minutes: present.timer?.minutes || 15 } })}><option value="off">Só para quem apresenta</option><option value="up">Contar o tempo</option><option value="down">Contagem regressiva</option></select></label>{present.timer?.mode === 'down' && <label className="lz-field">Minutos<input className="input" type="number" min={1} max={240} value={present.timer.minutes} onChange={e => onPresent({ timer: { mode: 'down', minutes: Math.max(1, Number(e.target.value) || 1) } })} /></label>}
++        <TransitionList data={data} onChange={onChange} onOpen={onTransition} />
+     </div>;
+ };
+ 
+diff --git a/components/workspace/Presentations/canvas/Show.tsx b/components/workspace/Presentations/canvas/Show.tsx
+index c9ba5ae..2c174ba 100644
+--- a/components/workspace/Presentations/canvas/Show.tsx
++++ b/components/workspace/Presentations/canvas/Show.tsx
+@@ -53,7 +53,7 @@ export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<strin
+     const paint = useCallback(() => {
+         const g = canvas.current?.getContext('2d'), s = live.current;
+         if (!g || !s.ready) return;
+-        const now = performance.now(), slide = film.slides[s.at], t = (now - s.start) / 1000, playing = [...film.videos.values()].some(v => !v.paused), caption = s.captions && s.from < 0 ? captionAt(slide?.frame.voice, t) : '';
++        const now = performance.now(), slide = film.slides[s.at], t = (now - s.start) / 1000, playing = [...film.videos.values()].some(v => !v.paused), caption = s.captions && s.from < 0 ? captionAt(slide, t) : '';
+         if (s.from < 0 && !s.dirty && caption === s.caption && !s.recording && !s.laser && !playing && !s.face && !slide?.loops && t > (slide?.intro || 0) + 0.1) return;
+         s.dirty = false; s.caption = caption;
+         if (s.black) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, film.W, film.H); return; }
+@@ -223,7 +223,7 @@ export const Show: React.FC<{ data: CanvasData; title: string; pages?: Map<strin
+             <button type="button" className="tb" disabled={index === 0} aria-label="Anterior" title="Anterior" onClick={() => move(-1)}><ChevronLeft size={19} /></button><span className="lz-count">{index + 1} / {count}</span><button type="button" className="tb" disabled={index >= count - 1} aria-label="Próximo" title="Próximo" onClick={() => move(1)}><ChevronRight size={19} /></button><i />
+             {timer?.mode !== 'off' && <span className={`lz-time${timer?.mode === 'down' && limit && left < 60 ? ' late' : ''}`}>{time}</span>}
+             <button type="button" className={`tb${pen === 'none' ? ' on' : ''}`} aria-label="Ponteiro" title="Ponteiro" onClick={() => setPen('none')}><MousePointer2 size={17} /></button><button type="button" className={`tb${pen === 'laser' ? ' on' : ''}`} aria-label="Laser" title="Laser (L)" onClick={() => setPen('laser')}><Target size={17} /></button><button type="button" className={`tb${pen === 'pen' ? ' on' : ''}`} aria-label="Caneta" title="Caneta (D)" onClick={() => setPen('pen')}><Pencil size={17} /></button><button type="button" className="tb" aria-label="Apagar os riscos deste slide" title="Apagar os riscos deste slide" onClick={() => { live.current.ink.delete(slide?.frame.id || ''); paintNow(); }}><Eraser size={17} /></button><i />
+-            {hasSound(film.slides, data.audio) && <button type="button" className={`tb${quiet ? ' on' : ''}`} aria-pressed={quiet} aria-label={quiet ? 'Ligar o som' : 'Silenciar'} title={quiet ? 'Ligar o som (M)' : 'Silenciar (M)'} onClick={toggleMute}>{quiet ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}{film.slides.some(s => s.frame.voice?.text) && <button type="button" className={`tb${captions ? ' on' : ''}`} aria-pressed={captions} aria-label="Legendas" title="Legendas da narração (C)" onClick={() => setCaptions(!captions)}><Captions size={18} /></button>}<button type="button" className={`tb${auto ? ' on' : ''}`} aria-pressed={auto} aria-label="Passar sozinha" title="Passar os slides sozinha (P)" onClick={() => setAuto(!auto)}>{auto ? <Pause size={17} /> : <Play size={17} />}</button><button type="button" className={`tb${panel ? ' on' : ''}`} aria-label="Gravar" title="Gravar com narração" onClick={() => rec === 'off' && setPanel(!panel)}><Video size={17} /></button><button type="button" className={`tb${speaker ? ' on' : ''}`} aria-label="Janela do apresentador" title="Janela do apresentador, com notas (S)" onClick={() => setSpeaker(!speaker)}><MonitorSpeaker size={17} /></button><button type="button" className="tb" aria-label={full ? 'Sair da tela cheia' : 'Tela cheia'} title={full ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'} onClick={toggleFull}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button><button type="button" className="tb" aria-label="Encerrar" title="Encerrar (Esc)" onClick={leave}><X size={18} /></button>
++            {hasSound(film.slides, data.audio) && <button type="button" className={`tb${quiet ? ' on' : ''}`} aria-pressed={quiet} aria-label={quiet ? 'Ligar o som' : 'Silenciar'} title={quiet ? 'Ligar o som (M)' : 'Silenciar (M)'} onClick={toggleMute}>{quiet ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}{film.slides.some(s => s.frame.voice?.text || s.items.some(n => n.voice?.text)) && <button type="button" className={`tb${captions ? ' on' : ''}`} aria-pressed={captions} aria-label="Legendas" title="Legendas da narração (C)" onClick={() => setCaptions(!captions)}><Captions size={18} /></button>}<button type="button" className={`tb${auto ? ' on' : ''}`} aria-pressed={auto} aria-label="Passar sozinha" title="Passar os slides sozinha (P)" onClick={() => setAuto(!auto)}>{auto ? <Pause size={17} /> : <Play size={17} />}</button><button type="button" className={`tb${panel ? ' on' : ''}`} aria-label="Gravar" title="Gravar com narração" onClick={() => rec === 'off' && setPanel(!panel)}><Video size={17} /></button><button type="button" className={`tb${speaker ? ' on' : ''}`} aria-label="Janela do apresentador" title="Janela do apresentador, com notas (S)" onClick={() => setSpeaker(!speaker)}><MonitorSpeaker size={17} /></button><button type="button" className="tb" aria-label={full ? 'Sair da tela cheia' : 'Tela cheia'} title={full ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'} onClick={toggleFull}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</button><button type="button" className="tb" aria-label="Encerrar" title="Encerrar (Esc)" onClick={leave}><X size={18} /></button>
+         </div>
+         {speaker && slide && <SpeakerWindow onClose={() => setSpeaker(false)} onKey={key}><div className="lz lz-speaker"><div><small>Agora · {index + 1} de {count}</small>{thumb(index)}<div className="row"><button type="button" className="btn ghost" disabled={!index} onClick={() => move(-1)}><ChevronLeft size={18} />Anterior</button><button type="button" className="btn primary grow" disabled={index >= count - 1} onClick={() => move(1)}>Próximo<ChevronRight size={18} /></button></div></div><div><div className="row"><b className={`big${timer?.mode === 'down' && limit && left < 60 ? ' late' : ''}`}>{time}</b><span className="grow" /><span>{new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}</span><button type="button" className="btn ghost sm" onClick={() => { live.current.began = performance.now(); setElapsed(0); }}>Zerar</button></div><small>A seguir</small>{after ? thumb(index + 1) : <p>Fim da apresentação.</p>}<small>Notas</small><div className="notes">{slide.frame.notes || 'Sem notas neste slide.'}</div></div></div></SpeakerWindow>}
+     </div>;
+diff --git a/components/workspace/Presentations/canvas/SoundMaker.tsx b/components/workspace/Presentations/canvas/SoundMaker.tsx
+index 343fd58..fe8588e 100644
+--- a/components/workspace/Presentations/canvas/SoundMaker.tsx
++++ b/components/workspace/Presentations/canvas/SoundMaker.tsx
+@@ -1,6 +1,6 @@
+ /** Criar músicas e efeitos com a IA: ouvir, ajustar, guardar e aplicar. Usado no painel de áudio e no da GCP IA. */
+ import React, { useEffect, useRef, useState } from 'react';
+-import { AudioLines, Check, Loader2, Music, PartyPopper, RefreshCw } from 'lucide-react';
++import { AudioLines, Check, Loader2, Mic, Music, PartyPopper, RefreshCw } from 'lucide-react';
+ import { DEFAULT_AI_MODEL } from '../../../../services/aiSettingsService';
+ import { invokeInstitutionGemini } from '../../../../services/institutionGeminiService';
+ import { QuotaBar, quotaFromError, useQuota } from './AiQuota';
+@@ -8,17 +8,18 @@ import { contentOf } from './geometry';
+ import { useEditor } from './Panels';
+ import { holdSound, pcmBuffer, toWav } from './sound';
+ import { PlayButton, preview, stopPreview } from './SoundPlayer';
+-import { EFFECT_PROMPT, MUSIC_PROMPT, readSound, type MadeKind, type MadeSound } from './soundAi';
++import { EFFECT_PROMPT, MUSIC_PROMPT, readSound, type MadeKind, type MadeSound, type SoundKind } from './soundAi';
+ import type { Clip } from './types';
+ import { useCanvasHost } from './ui';
++import { VoiceForm } from './VoicePanel';
+ 
+ const IDEAS: Record<MadeKind, string[]> = { music: ['Abertura alegre com percussão brasileira', 'Fundo calmo para narração', 'Trilha emocionante que cresce no final', 'Moderna e leve, para dados e resultados'], effect: ['Brilho suave quando o título aparece', 'Batida forte de impacto', 'Passagem rápida de vento', 'Toque de acerto, com três notas'] };
+ type Spot = 'deck' | 'slide' | 'node';
+-export const SoundMaker: React.FC<{ sel: Set<string>; kind?: MadeKind; /** Com a escolha entre música e efeito. */ pick?: boolean; title?: string }> = ({ sel, kind: first = 'music', pick, title }) => {
++export const SoundMaker: React.FC<{ sel: Set<string>; kind?: SoundKind; /** Com a escolha entre música, efeito e narração. */ pick?: boolean; title?: string }> = ({ sel, kind: first = 'music', pick, title }) => {
+     const ed = useEditor(), host = useCanvasHost(), { quota, setQuota } = useQuota(host.institutionId), alive = useRef(true), turn = useRef(0);
+-    const [kind, setKind] = useState(first), [ask, setAsk] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState(''), [made, setMade] = useState<{ sound: MadeSound; src: string; buffer: AudioBuffer; saved?: Clip } | null>(null), [team, setTeam] = useState(false);
++    const [choice, setChoice] = useState<SoundKind>(first), kind: MadeKind = choice === 'voice' ? 'music' : choice, [ask, setAsk] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState(''), [made, setMade] = useState<{ sound: MadeSound; src: string; buffer: AudioBuffer; saved?: Clip } | null>(null), [team, setTeam] = useState(false);
+     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+-    useEffect(() => { setKind(first); setMade(null); setError(''); }, [first]);
++    useEffect(() => { setChoice(first); setMade(null); setError(''); }, [first]);
+     const chosen = ed.data.nodes.filter(n => sel.has(n.id) && n.kind !== 'frame' && !n.locked), out = Boolean(quota?.blocked);
+     const make = async (request: string, change?: MadeSound) => {
+         if (busy || out) return; const run = ++turn.current; setBusy('make'); setError(''); stopPreview();
+@@ -48,8 +49,10 @@ export const SoundMaker: React.FC<{ sel: Set<string>; kind?: MadeKind; /** Com a
+     };
+     const spots: [Spot, string][] = [...(kind === 'music' ? [['deck', 'Usar na apresentação'] as [Spot, string]] : []), ...(chosen.length ? [['node', chosen.length > 1 ? `Nos ${chosen.length} elementos` : 'No elemento'] as [Spot, string]] : []), ...(ed.frame ? [['slide', 'Neste slide'] as [Spot, string]] : [])];
+     if (host.aiSetup) return <>{host.aiSetup}</>;
++    const choices = pick && <div className="seg sm" role="group" aria-label="O que criar">{([['music', 'Música', Music], ['effect', 'Efeito', PartyPopper], ['voice', 'Narração', Mic]] as const).map(([id, label, Icon]) => <button key={id} type="button" className={choice === id ? 'on' : ''} aria-pressed={choice === id} disabled={Boolean(busy)} onClick={() => { setChoice(id); setMade(null); setError(''); }}><Icon size={14} />{label}</button>)}</div>;
++    if (choice === 'voice') return <div className="lza-maker">{choices}<VoiceForm sel={sel} /></div>;
+     return <div className="lza-maker">
+-        {pick && <div className="seg sm" role="group" aria-label="O que criar">{([['music', 'Música', Music], ['effect', 'Efeito', PartyPopper]] as const).map(([id, label, Icon]) => <button key={id} type="button" className={kind === id ? 'on' : ''} aria-pressed={kind === id} disabled={Boolean(busy)} onClick={() => { setKind(id); setMade(null); setError(''); }}><Icon size={14} />{label}</button>)}</div>}
++        {choices}
+         {made && <div className="lza-made"><div className="row"><PlayButton src={made.src} name={made.sound.name} seconds={made.sound.seconds} /><span className="grow"><b>{made.sound.name}</b><small className="muted">{made.sound.about} · {made.sound.seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s</small></span></div>
+             <div className="lza-spots">{spots.map(([id, label], i) => <button key={id} type="button" className={`btn sm ${i ? 'ghost' : 'primary'}`} disabled={Boolean(busy)} onClick={() => void use(id)}>{!i && busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : !i && <Check size={14} />}{label}</button>)}<button type="button" className="btn ghost sm" disabled={Boolean(busy) || Boolean(made.saved)} onClick={() => void use(null)}>{made.saved ? 'Guardado' : 'Só guardar'}</button></div>
+             {!made.saved && <label className="check"><input type="checkbox" checked={team} onChange={e => setTeam(e.target.checked)} />Guardar também para a equipe</label>}</div>}
+diff --git a/components/workspace/Presentations/canvas/Transitions.tsx b/components/workspace/Presentations/canvas/Transitions.tsx
+new file mode 100644
+index 0000000..7b6ace7
+--- /dev/null
++++ b/components/workspace/Presentations/canvas/Transitions.tsx
+@@ -0,0 +1,59 @@
++/** Passagens entre os slides: galeria com miniaturas animadas, prévia com os próprios slides e lista para gerenciar todas. */
++import React, { useEffect, useMemo, useRef, useState } from 'react';
++import { ArrowRight, ChevronDown, CopyCheck, Loader2, Play, RotateCcw, Trash2 } from 'lucide-react';
++import type { PagePreview } from './draw';
++import { Film } from './film';
++import { framesOf } from './geometry';
++import type { CanvasData, CanvasNode, Transition } from './types';
++import { PopButton } from './ui';
++
++export const TRANSITIONS: [Transition, string][] = [['fly', 'Voo contínuo'], ['smooth', 'Deslizar pela tela'], ['slide', 'Empurrar'], ['up', 'Empurrar para cima'], ['cover', 'Cobrir'], ['wipe', 'Revelar'], ['fade', 'Esmaecer'], ['dark', 'Passar pelo escuro'], ['zoom', 'Aproximar'], ['iris', 'Círculo'], ['none', 'Sem transição']];
++export const transitionName = (id: Transition) => TRANSITIONS.find(t => t[0] === id)?.[1] || TRANSITIONS[0][1];
++const standard = (data: CanvasData): Transition => data.present?.transition || 'fly';
++/** Dois quadrinhos que repetem o movimento da transição. */
++export const TransitionDemo: React.FC<{ type: Transition }> = ({ type }) => <span className={`lz-trdemo t-${type}`} aria-hidden="true"><i /><i /></span>;
++
++export const TransitionGallery: React.FC<{ value?: Transition; /** Mostra a opção de seguir a apresentação. */ inherit?: Transition; onPick: (type: Transition | undefined) => void }> = ({ value, inherit, onPick }) => <div className="lz-trgrid" role="group" aria-label="Transições">
++    {inherit && <button type="button" className={value ? '' : 'on'} aria-pressed={!value} title={`Igual à apresentação: ${transitionName(inherit)}`} onClick={() => onPick(undefined)}><TransitionDemo type={inherit} /><small>Padrão</small></button>}
++    {TRANSITIONS.map(([id, label]) => <button key={id} type="button" className={value === id ? 'on' : ''} aria-pressed={value === id} onClick={() => onPick(id)}><TransitionDemo type={id} /><small>{label}</small></button>)}</div>;
++/** Campo que abre a galeria. */
++export const TransitionPick: React.FC<{ label: string; value?: Transition; inherit?: Transition; onPick: (type: Transition | undefined) => void }> = ({ label, value, inherit, onPick }) => <div className="lz-field"><span>{label}</span><PopButton label={label} className="input lz-trpick" width={320} content={close => <div className="pad"><TransitionGallery value={value} inherit={inherit} onPick={type => { onPick(type); close(); }} /></div>}><TransitionDemo type={value || inherit || 'fly'} /><span className="grow ellipsis">{value ? transitionName(value) : 'Igual à apresentação'}</span><ChevronDown size={15} /></PopButton></div>;
++
++/** A passagem de verdade, com os slides da pessoa. */
++const Preview: React.FC<{ data: CanvasData; pages?: Map<string, PagePreview>; to: string; type: Transition; seconds: number }> = ({ data, pages, to, type, seconds }) => {
++    const canvas = useRef<HTMLCanvasElement>(null), film = useRef<{ film: Film; at: number } | null>(null), [state, setState] = useState<'loading' | 'ready' | 'none'>('loading'), [turn, setTurn] = useState(0), source = useRef({ data, pages }); source.current = { data, pages };
++    const size = useMemo(() => { const k = Film.aspect(data), w = Math.round(Math.min(560, 320 * k)); return { w, h: Math.round(w / k) }; }, [to]); // eslint-disable-line react-hooks/exhaustive-deps
++    useEffect(() => {
++        let alive = true; setState('loading'); const made = new Film(source.current.data, source.current.pages, size.w, size.h), at = made.slides.findIndex(s => s.frame.id === to);
++        if (at < 1) { made.dispose(); setState('none'); return; }
++        void (async () => { await made.prepare(); await Promise.all([made.load(at - 1), made.load(at)]); if (!alive) return; film.current = { film: made, at }; setState('ready'); })().catch(error => { console.error('[Apresentações] prévia da transição', error); if (alive) setState('none'); });
++        return () => { alive = false; film.current = null; made.dispose(); };
++    }, [to, size]);
++    useEffect(() => {
++        const g = canvas.current?.getContext('2d'), now = film.current; if (state !== 'ready' || !g || !now) return;
++        let id = 0; const from = performance.now(), wait = 0.35, dur = type === 'none' ? 0 : seconds;
++        const draw = () => { const t = (performance.now() - from) / 1000 - wait; if (t < 0) now.film.park(g, now.at - 1, 1e6); else if (t < dur) now.film.move(g, now.at - 1, now.at, t / dur, type); else { now.film.park(g, now.at, t - dur); if (t - dur > now.film.slides[now.at].intro + 0.1) return; } id = requestAnimationFrame(draw); };
++        id = requestAnimationFrame(draw); return () => cancelAnimationFrame(id);
++    }, [state, type, seconds, turn]);
++    if (state === 'none') return <p className="muted small">A prévia aparece quando os dois slides estão visíveis na apresentação.</p>;
++    return <div className="lz-trview"><canvas ref={canvas} width={size.w} height={size.h} aria-label="Prévia da transição" />{state === 'loading' ? <Loader2 size={20} className="animate-spin" /> : <button type="button" aria-label="Ver a transição de novo" title="Ver de novo" onClick={() => setTurn(turn + 1)}><Play size={14} fill="currentColor" /></button>}</div>;
++};
++
++interface Change { data: CanvasData; onChange: (edit: (d: CanvasData) => CanvasData) => void }
++const clear = (n: CanvasNode): CanvasNode => (n.kind === 'frame' && (n.slideTr || n.slideDur) ? { ...n, slideTr: undefined, slideDur: undefined } : n);
++/** Janela da passagem para um slide. */
++export const TransitionCard: React.FC<Change & { to: string; pages?: Map<string, PagePreview>; onClose: () => void }> = ({ data, onChange, to, pages, onClose }) => {
++    const frames = framesOf(data.nodes), at = frames.findIndex(f => f.id === to), frame = frames[at]; if (!frame) return null;
++    const before = frames.slice(0, at).map((f, i) => ({ f, i })).filter(x => !x.f.hidden).at(-1)?.i ?? at - 1, base = standard(data), type = frame.slideTr || base, seconds = frame.slideDur || data.present?.duration || 1.2, patch = (next: Partial<CanvasNode>) => onChange(d => ({ ...d, nodes: d.nodes.map(n => (n.id === to ? { ...n, ...next } : n)) }));
++    return <div className="lz-trcard"><b>{`Do slide ${before + 1} para o ${at + 1}`}</b><Preview data={data} pages={pages} to={to} type={type} seconds={seconds} />
++        <TransitionGallery value={frame.slideTr} inherit={base} onPick={next => patch({ slideTr: next })} />
++        {type !== 'none' && <label className="lz-range"><span>Duração da transição<b>{seconds.toLocaleString('pt-BR')} s</b></span><input type="range" min={0.2} max={4} step={0.1} value={seconds} onChange={e => patch({ slideDur: Number(e.target.value) })} /></label>}
++        <div className="row wrap">{type !== 'none' && <button type="button" className="btn ghost sm" onClick={() => { patch({ slideTr: 'none', slideDur: undefined }); onClose(); }}><Trash2 size={14} />Excluir</button>}{(frame.slideTr || frame.slideDur) && <button type="button" className="btn ghost sm" title="Seguir a transição da apresentação" onClick={() => patch({ slideTr: undefined, slideDur: undefined })}><RotateCcw size={14} />Padrão</button>}<button type="button" className="btn ghost sm" title="Usar esta transição em toda a apresentação" onClick={() => onChange(d => ({ ...d, present: { ...d.present, transition: type, duration: seconds }, nodes: d.nodes.map(clear) }))}><CopyCheck size={14} />Usar em todas</button></div></div>;
++};
++/** Todas as passagens, para ver, trocar e excluir em um só lugar. */
++export const TransitionList: React.FC<Change & { onOpen: (id: string, anchor: HTMLElement) => void }> = ({ data, onChange, onOpen }) => {
++    const frames = framesOf(data.nodes), base = standard(data); if (frames.length < 2) return null;
++    const alive = base !== 'none' || frames.some(f => f.slideTr && f.slideTr !== 'none');
++    return <section className="lz-trlist"><p className="section-label">Entre os slides</p>{frames.slice(1).map((f, i) => { const type = f.slideTr || base; return <div key={f.id}><button type="button" className="grow" title="Ver e trocar" aria-label={`Transição do slide ${i + 1} para o ${i + 2}: ${transitionName(type)}`} onClick={e => onOpen(f.id, e.currentTarget)}><TransitionDemo type={type} /><b>{i + 1}<ArrowRight size={12} />{i + 2}</b><span className="grow ellipsis">{transitionName(type)}</span>{!f.slideTr && type !== 'none' && <small className="muted">padrão</small>}</button>{type !== 'none' && <button type="button" className="icon-btn sm" aria-label={`Excluir a transição do slide ${i + 1} para o ${i + 2}`} title="Excluir" onClick={() => onChange(d => ({ ...d, nodes: d.nodes.map(n => (n.id === f.id ? { ...n, slideTr: 'none', slideDur: undefined } : n)) }))}><Trash2 size={14} /></button>}</div>; })}
++        {alive && <button type="button" className="btn ghost xs" onClick={() => onChange(d => ({ ...d, present: { duration: 1.2, ...d.present, transition: 'none' }, nodes: d.nodes.map(clear) }))}><Trash2 size={13} />Excluir todas as transições</button>}</section>;
++};
+diff --git a/components/workspace/Presentations/canvas/VideoDialog.tsx b/components/workspace/Presentations/canvas/VideoDialog.tsx
+index 63ec3ee..3d50e4f 100644
+--- a/components/workspace/Presentations/canvas/VideoDialog.tsx
++++ b/components/workspace/Presentations/canvas/VideoDialog.tsx
+@@ -5,6 +5,7 @@ import { downloadOrShareFile } from '../../../../utils/mobileExport';
+ import { safeName } from '../deckRender';
+ import type { PagePreview } from './draw';
+ import { clock, Film, ticker, videoType } from './film';
++import { framesOf, slideItems } from './geometry';
+ import { captionAt, decode, drawCaption, hasSound, holdSound, Soundtrack, stayOf } from './sound';
+ import type { CanvasData, Clip } from './types';
+ import { Modal, pickFile, useCanvasHost } from './ui';
+@@ -38,7 +39,7 @@ export const recordFilm = async (film: Film, options: VideoOptions): Promise<{ b
+     /** Um quadro pronto: slide, legenda e abertura. */
+     const paint = (i: number, inside: number, past: number) => {
+         const p = plan[i]; if (inside < p.move) film.move(g, i - 1, i, inside / p.move, film.transition(i).type); else film.park(g, i, inside - p.move);
+-        if (options.captions) drawCaption(g, film.W, film.H, captionAt(film.slides[i].frame.voice, inside - p.move));
++        if (options.captions) drawCaption(g, film.W, film.H, captionAt(film.slides[i], inside - p.move));
+         if (options.curtain) { const t = past + inside, dark = Math.max(0, 1 - t / CURTAIN, 1 - (total - t) / CURTAIN); if (dark > 0) { g.fillStyle = `rgba(0,0,0,${Math.min(1, dark)})`; g.fillRect(0, 0, film.W, film.H); } }
+     };
+     const enter = (i: number) => {
+@@ -77,7 +78,7 @@ export const recordFilm = async (film: Film, options: VideoOptions): Promise<{ b
+ 
+ export const VideoDialog: React.FC<{ data: CanvasData; title: string; pages?: Map<string, PagePreview>; onClose: () => void }> = ({ data, title, pages, onClose }) => {
+     const host = useCanvasHost(), abort = useRef<AbortController | null>(null);
+-    const voices = data.nodes.filter(n => n.kind === 'frame' && !n.hidden && n.voice).length, written = data.nodes.some(n => n.kind === 'frame' && n.voice?.text);
++    const voices = framesOf(data.nodes).filter(f => !f.hidden && (f.voice || slideItems(data.nodes, f).some(n => n.voice))).length, written = data.nodes.some(n => n.voice?.text);
+     const [quality, setQuality] = useState(1080), [seconds, setSeconds] = useState(5), [music, setMusic] = useState<Clip | null>(null), [captions, setCaptions] = useState(Boolean(data.audio?.captions)), [curtain, setCurtain] = useState(true), [progress, setProgress] = useState<[number, number] | null>(null);
+     const aspect = Film.aspect(data), size = (h: number) => (aspect >= 1 ? { w: Math.round((h * aspect) / 2) * 2, h } : { w: h, h: Math.round(h / aspect / 2) * 2 });
+     const [length, setLength] = useState(0), track = music || data.audio?.music;
+diff --git a/components/workspace/Presentations/canvas/VoicePanel.tsx b/components/workspace/Presentations/canvas/VoicePanel.tsx
+new file mode 100644
+index 0000000..fc34311
+--- /dev/null
++++ b/components/workspace/Presentations/canvas/VoicePanel.tsx
+@@ -0,0 +1,126 @@
++/** Voz por IA: narrar o slide ou os elementos, trocar a voz e escolher a ordem das falas. */
++import React, { useEffect, useRef, useState } from 'react';
++import { ArrowDown, ArrowUp, AudioLines, Check, FileText, Loader2, Pause, Play, RefreshCw, Rows3, X } from 'lucide-react';
++import { generateNarration } from '../../../../services/institutionGeminiService';
++import { QuotaBar, quotaFromError, useQuota } from './AiQuota';
++import { clock, motionsOf } from './film';
++import { contentOf, slideItems } from './geometry';
++import { useEditor } from './Panels';
++import { decode, holdSound } from './sound';
++import { PlayButton, preview, stopPreview, usePreview } from './SoundPlayer';
++import { pageWords, sameSpot, speechesOf, wordsOf } from './speech';
++import type { CanvasNode, Clip, SlideTalk } from './types';
++import { useCanvasHost } from './ui';
++
++const fail = (error: unknown) => console.error('[Apresentações] voz', error);
++export const secondsText = (s: number) => (s < 10 ? `${s.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : clock(s));
++const short = (text: string) => (text.length > 24 ? `${text.slice(0, 24).trim()}…` : text);
++export const nameOf = (n: CanvasNode) => short((n.text || n.chart?.title || n.media?.name || n.pageTitle || '').replace(/\s+/g, ' ').trim()) || ({ image: 'Imagem', shape: 'Forma', icon: 'Ícone', table: 'Tabela', chart: 'Gráfico', media: 'Mídia', mosaic: 'Mosaico', draw: 'Traço', qr: 'QR Code', button: 'Botão' } as Record<string, string>)[n.kind] || 'Elemento';
++
++const VOICES: { id: string; name: string; who: 'f' | 'm'; about: string }[] = [
++    { id: 'Kore', name: 'Clara', who: 'f', about: 'Firme' }, { id: 'Aoede', name: 'Helena', who: 'f', about: 'Leve' }, { id: 'Sulafat', name: 'Lúcia', who: 'f', about: 'Calorosa' }, { id: 'Leda', name: 'Bia', who: 'f', about: 'Jovem' }, { id: 'Zephyr', name: 'Nina', who: 'f', about: 'Alegre' },
++    { id: 'Charon', name: 'Paulo', who: 'm', about: 'Documentário' }, { id: 'Orus', name: 'Caetano', who: 'm', about: 'Grave' }, { id: 'Achird', name: 'Davi', who: 'm', about: 'Amigável' }, { id: 'Puck', name: 'Téo', who: 'm', about: 'Animada' }, { id: 'Fenrir', name: 'Raul', who: 'm', about: 'Intensa' },
++];
++const MANNERS: [string, string][] = [['', 'Natural'], ['em tom institucional, claro e pausado', 'Institucional'], ['com energia, como numa chamada de evento', 'Animada'], ['com calma e delicadeza', 'Calma'], ['com emoção contida, como quem conta uma história', 'Emocionada'], ['como locução de rádio', 'Locução de rádio']];
++const EXAMPLES = ['Há lugares em que a cultura não é espetáculo: é modo de vida. Este projeto nasce para que ela continue sendo.', 'Três dias de música, teatro e cinema, com entrada gratuita. A cidade inteira é o palco, e você é nosso convidado.', 'Com o apoio de quem acredita em cultura, levamos oficinas a escolas públicas e formamos novos artistas.'];
++export const MAX_SPEECH = 1500;
++/** Última voz usada: a próxima fala começa com ela. */
++let lastVoice = 'Kore', lastManner = '';
++/** Voz de uma narração. Nas antigas, ela é reconhecida pelo nome. */
++const voiceOf = (clip: Clip) => VOICES.find(v => v.id === clip.by) || VOICES.find(v => clip.name.startsWith(`${v.name}: `) || clip.name.startsWith(`${v.id}: `));
++
++/** Amostra de cada voz: o servidor guarda uma só vez para todos e ela não gasta a cota. */
++const samples = new Map<string, Promise<string>>();
++const bytesOf = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
++const sampleOf = (institutionId: string, voice: string) => { let made = samples.get(voice); if (!made) { made = generateNarration({ institutionId, voice, text: '', sample: true }).then(async r => holdSound(await decode(bytesOf(r.audio).slice().buffer))); samples.set(voice, made); made.catch(() => samples.delete(voice)); } return made; };
++const missing = (cause: unknown) => { const code = (cause as { code?: string })?.code; return code === 'functions/not-found' || (code === 'functions/internal' && /^internal$/i.test((cause as Error).message)); };
++const SampleButton: React.FC<{ voice: string; name: string }> = ({ voice, name }) => {
++    const host = useCanvasHost(), now = usePreview(), [src, setSrc] = useState(''), [busy, setBusy] = useState(false), on = Boolean(src) && now.src === src;
++    const play = async () => { if (on) { stopPreview(); return; } setBusy(true); try { const made = await sampleOf(host.institutionId, voice); setSrc(made); await preview(made); } catch (cause) { fail(cause); host.toast('info', 'Amostra indisponível agora', missing(cause) ? 'A voz por IA ainda não foi ligada neste servidor.' : 'Tente de novo em instantes.'); } finally { setBusy(false); } };
++    return <button type="button" className={`lza-play small${on ? ' on' : ''}`} aria-label={on ? `Parar a voz ${name}` : `Ouvir a voz ${name}`} title={on ? 'Parar' : 'Ouvir esta voz'} disabled={busy} onClick={() => void play()}>{busy ? <Loader2 size={14} className="animate-spin" /> : on ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}</button>;
++};
++
++/** Gera falas e explica o que deu errado. */
++const useNarrator = () => {
++    const host = useCanvasHost(), { quota, setQuota } = useQuota(host.aiSetup ? '' : host.institutionId), [error, setError] = useState(''), [busy, setBusy] = useState(''), alive = useRef(true);
++    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
++    const make = async (text: string, voice: string, manner: string): Promise<Clip | null> => {
++        const answer = await generateNarration({ institutionId: host.institutionId, text, voice, manner: manner || undefined }), bytes = bytesOf(answer.audio), person = VOICES.find(v => v.id === voice)!;
++        if (answer.usage && alive.current) setQuota(answer.usage);
++        const buffer = await decode(bytes.slice().buffer), src = await host.upload(new File([bytes], `narracao-${person.name}.wav`, { type: answer.mimeType })), line = text.replace(/\s+/g, ' ');
++        return src ? { src, name: `${person.name}: ${line.slice(0, 32)}${line.length > 32 ? '…' : ''}`, seconds: buffer.duration, text, by: voice, ...(manner ? { manner } : {}) } : null;
++    };
++    /** Uma fala por pedido, na ordem. Para no primeiro erro e devolve as que ficaram prontas. */
++    const run = async (jobs: { id: string; text: string; voice: string; manner: string }[]): Promise<Map<string, Clip>> => {
++        const done = new Map<string, Clip>(); setError(''); stopPreview();
++        try { for (const [i, job] of jobs.entries()) { if (alive.current) setBusy(jobs.length > 1 ? `Gerando ${i + 1} de ${jobs.length}…` : 'Gerando a voz…'); else if (i) break; const clip = await make(job.text, job.voice, job.manner); if (!clip) break; done.set(job.id, clip); } }
++        catch (cause) { fail(cause); const spent = quotaFromError(cause), code = (cause as { code?: string })?.code; if (alive.current) { if (spent) setQuota(spent); setError(spent ? `A cota de IA da instituição renova em ${spent.resetInHuman}.` : missing(cause) ? 'A voz por IA ainda não está disponível neste servidor. Enquanto isso, grave a sua voz ou envie um áudio.' : /invalid-argument|failed-precondition/.test(code || '') ? (cause as Error).message : 'Não foi possível gerar a voz agora. Tente de novo.'); } }
++        finally { if (alive.current) setBusy(''); }
++        return done;
++    };
++    return { run, busy, error, quota, blocked: Boolean(quota?.blocked), setup: host.aiSetup };
++};
++/** Coloca falas nos slides e nos elementos e guarda nos áudios da apresentação. */
++const usePlace = () => { const ed = useEditor(); return (clips: Map<string, Clip>, /** Só troca se a fala ainda for esta. */ from?: Map<string, string>) => { if (!clips.size) return; ed.change(d => { const fresh = [...new Map([...clips.values()].map(c => [c.src, c])).values()]; return { ...d, audio: { ...d.audio, files: [...fresh, ...(d.audio?.files || []).filter(f => !fresh.some(c => c.src === f.src))].slice(0, 40) }, nodes: d.nodes.map(n => { const clip = clips.get(n.id); return clip && (!from || n.voice?.src === from.get(n.id)) ? { ...n, voice: sameSpot(clip, n.voice) } : n; }) }; }); }; };
++
++// ---------------------------------------------------------------- narrar
++export const VoiceForm: React.FC<{ sel: Set<string>; /** Substitui a fala escolhida em vez de pôr uma nova. */ onSwap?: (clip: Clip) => void }> = ({ sel, onSwap }) => {
++    const ed = useEditor(), host = useCanvasHost(), place = usePlace(), { run, busy, error, quota, blocked, setup } = useNarrator(), { data, frame } = ed;
++    const [text, setText] = useState(''), [typed, setTyped] = useState(false), [voice, setVoice] = useState(lastVoice), [who, setWho] = useState<'' | 'f' | 'm'>(''), [manner, setManner] = useState(lastManner), [want, setWant] = useState<'node' | 'slide' | null>(null), [made, setMade] = useState<{ clip: Clip; id: string; node: boolean } | null>(null);
++    const chosen = data.nodes.filter(n => sel.has(n.id) && n.kind !== 'frame' && !n.locked), worded = chosen.filter(wordsOf), where = onSwap ? 'slide' : chosen.length ? want || 'node' : 'slide', each = where === 'node' && worded.length > 1, goal = where === 'node' ? worded[0] || chosen[0] : frame;
++    // O texto do elemento selecionado entra sozinho, até a pessoa escrever outro.
++    const found = where === 'node' && !each && goal ? goal.voice?.text || wordsOf(goal) : '', key = where === 'node' ? goal?.id || '' : '';
++    useEffect(() => { if (!typed) setText(found.slice(0, MAX_SPEECH)); }, [key, found, typed]);
++    useEffect(() => setWant(null), [sel]);
++    if (setup) return <>{setup}</>;
++    const write = (value: string) => { setText(value.slice(0, MAX_SPEECH)); setTyped(Boolean(value)); }, script = text.trim(), page = frame ? pageWords(contentOf(data.nodes, frame)) : '';
++    const ask = async () => {
++        lastVoice = voice; lastManner = manner; setMade(null);
++        if (each) { const done = await run(worded.map(n => ({ id: n.id, text: wordsOf(n).slice(0, MAX_SPEECH), voice, manner }))); place(done); if (done.size) host.toast('success', done.size > 1 ? `Narração em ${done.size} elementos` : 'Narração no elemento', 'Em Áudio, você ajusta a ordem das falas e troca as vozes.'); return; }
++        if (!goal) return; const clip = (await run([{ id: goal.id, text: script, voice, manner }])).get(goal.id); if (!clip) return;
++        ed.change(d => ({ ...d, audio: { ...d.audio, files: [clip, ...(d.audio?.files || []).filter(f => f.src !== clip.src)].slice(0, 40) } })); setMade({ clip, id: goal.id, node: goal.kind !== 'frame' }); void preview(clip.src).catch(fail);
++    };
++    const use = () => { if (!made) return; stopPreview(); if (onSwap) onSwap(made.clip); else { place(new Map([[made.id, made.clip]])); host.toast('success', made.node ? 'Narração no elemento' : 'Narração no slide', made.node ? 'A fala começa quando ele aparece.' : 'O slide fica na tela até a fala terminar.'); } setMade(null); setTyped(false); };
++    return <div className="lza-voice">
++        {chosen.length > 0 && !onSwap && <div className="lza-where"><p className="section-label">O que narrar</p><div className="seg sm" role="group" aria-label="O que narrar">{([['node', chosen.length > 1 ? `${chosen.length} elementos` : 'Elemento'], ['slide', 'Slide']] as const).map(([id, label]) => <button key={id} type="button" className={where === id ? 'on' : ''} aria-pressed={where === id} disabled={Boolean(busy)} onClick={() => { setWant(id); setMade(null); setTyped(false); }}>{label}</button>)}</div></div>}
++        {each ? <div className="lza-lines"><small className="muted">{`Cada elemento recebe a própria fala, com o texto dele. São ${worded.length} pedidos à IA.`}</small>{worded.map((n, i) => <p key={n.id}><b>{i + 1}</b><span>{wordsOf(n).slice(0, 140)}</span></p>)}</div>
++            : <div className="lza-script"><textarea rows={5} maxLength={MAX_SPEECH} value={text} aria-label="Texto da narração" placeholder={where === 'node' ? 'Escreva o que será dito quando o elemento aparecer' : 'Escreva o que será dito neste slide'} onChange={e => write(e.target.value)} />
++                <div>{where === 'node' ? <button type="button" disabled={!goal || !wordsOf(goal)} title="Trazer o texto escrito no elemento" onClick={() => write(goal ? wordsOf(goal) : '')}><FileText size={13} />Texto do elemento</button> : <><button type="button" disabled={!page} title="Trazer os textos deste slide, na ordem de leitura" onClick={() => write(page)}><Rows3 size={13} />Textos</button><button type="button" disabled={!frame?.notes?.trim()} title={frame?.notes?.trim() ? 'Trazer as notas deste slide' : 'Este slide não tem notas'} onClick={() => write((frame?.notes || '').trim())}><FileText size={13} />Notas</button><button type="button" onClick={() => write(EXAMPLES[(EXAMPLES.indexOf(text) + 1) % EXAMPLES.length])}>Exemplo</button></>}<small>{text.length}/{MAX_SPEECH}</small></div></div>}
++        <div className="lza-head"><p className="section-label">Voz</p><div className="lza-pills" role="group" aria-label="Tipo de voz">{([['', 'Todas'], ['f', 'Femininas'], ['m', 'Masculinas']] as const).map(([id, label]) => <button key={id} type="button" className={who === id ? 'on' : ''} aria-pressed={who === id} onClick={() => setWho(id)}>{label}</button>)}</div></div>
++        <div className="lza-voices" role="radiogroup" aria-label="Voz, em português do Brasil">{VOICES.filter(v => !who || v.who === who).map(v => <div key={v.id} className={voice === v.id ? 'on' : ''}><SampleButton voice={v.id} name={v.name} /><button type="button" role="radio" aria-checked={voice === v.id} title={`Usar a voz ${v.name}`} onClick={() => setVoice(v.id)}><b>{v.name}</b><small>{v.about}</small></button></div>)}</div>
++        <div className="lza-head"><p className="section-label">Jeito de falar</p></div>
++        <div className="lza-pills" role="group" aria-label="Jeito de falar">{MANNERS.map(([id, label]) => <button key={label} type="button" className={manner === id ? 'on' : ''} aria-pressed={manner === id} onClick={() => setManner(id)}>{label}</button>)}</div>
++        {made && <div className="lza-made"><PlayButton src={made.clip.src} name="a narração" seconds={made.clip.seconds} /><span><b>Narração pronta</b><small>{secondsText(made.clip.seconds || 0)} · ouça antes de usar</small></span><button type="button" className="icon-btn sm" aria-label="Não usar agora" title="Não usar agora: fica em Seus áudios" onClick={() => { stopPreview(); setMade(null); }}><X size={15} /></button><button type="button" className="btn primary sm" onClick={use}><Check size={14} />{onSwap ? 'Substituir' : made.node ? 'Usar no elemento' : 'Usar neste slide'}</button></div>}
++        <div className="lza-go"><button type="button" className={`btn block ${made ? 'ghost' : 'primary'}`} disabled={Boolean(busy) || !goal || (!each && !script) || blocked} onClick={() => void ask()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <AudioLines size={16} />}{busy || (each ? `Narrar ${worded.length} elementos` : made ? 'Gerar outra versão' : 'Gerar narração')}</button>{error && <p role="alert" className="lz-error">{error}</p>}<QuotaBar quota={quota} /></div></div>;
++};
++
++// ---------------------------------------------------------------- trocar a voz
++const KEEP = '-';
++const VoiceSelects: React.FC<{ voice: string; manner: string; keep?: boolean; disabled?: boolean; onVoice: (id: string) => void; onManner: (id: string) => void }> = ({ voice, manner, keep, disabled, onVoice, onManner }) => <div className="lza-selects"><label className="lz-field">Voz<select className="input" value={voice} disabled={disabled} onChange={e => onVoice(e.target.value)}><optgroup label="Femininas">{VOICES.filter(v => v.who === 'f').map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</optgroup><optgroup label="Masculinas">{VOICES.filter(v => v.who === 'm').map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</optgroup></select></label><label className="lz-field">Jeito de falar<select className="input" value={manner} disabled={disabled} onChange={e => onManner(e.target.value)}>{keep && <option value={KEEP}>Manter o de cada fala</option>}{MANNERS.map(([id, label]) => <option key={label} value={id}>{label}</option>)}{manner !== KEEP && !MANNERS.some(([id]) => id === manner) && <option value={manner}>Personalizado</option>}</select></label></div>;
++/** Uma fala já colocada, com outra voz, outro jeito ou outro texto. */
++export const VoiceChange: React.FC<{ id: string; clip: Clip }> = ({ id, clip }) => {
++    const place = usePlace(), { run, busy, error, blocked, setup } = useNarrator(), now = voiceOf(clip), [voice, setVoice] = useState(now?.id || lastVoice), [manner, setManner] = useState(clip.manner || ''), text = clip.text?.trim() || '', spot = useRef(clip.src);
++    useEffect(() => { if (spot.current === clip.src) return; spot.current = clip.src; setVoice(voiceOf(clip)?.id || lastVoice); setManner(clip.manner || ''); }, [clip]);
++    if (setup) return <p className="muted small">Ligue a IA em Voz por IA para trocar a voz desta fala.</p>;
++    const go = async () => { const done = await run([{ id, text: text.slice(0, MAX_SPEECH), voice, manner }]), next = done.get(id); if (!next) return; place(done, new Map([[id, clip.src]])); void preview(next.src).catch(fail); };
++    return <div className="lza-change"><VoiceSelects voice={voice} manner={manner} disabled={Boolean(busy)} onVoice={setVoice} onManner={setManner} /><button type="button" className="btn ghost sm" disabled={Boolean(busy) || blocked || !text} title={text ? 'Gera a fala de novo, com o texto acima' : 'Escreva acima o que é dito'} onClick={() => void go()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{busy || (voice === now?.id ? 'Narrar de novo' : 'Trocar a voz')}</button>{error && <p role="alert" className="lz-error">{error}</p>}</div>;
++};
++/** A mesma voz em todas as falas da apresentação. */
++export const VoiceAll: React.FC = () => {
++    const ed = useEditor(), host = useCanvasHost(), place = usePlace(), { run, busy, error, blocked, setup } = useNarrator(), [voice, setVoice] = useState(lastVoice), [manner, setManner] = useState(KEEP), list = ed.data.nodes.filter(n => n.voice?.text?.trim()), todo = list.filter(n => voiceOf(n.voice!)?.id !== voice || (manner !== KEEP && (n.voice!.manner || '') !== manner));
++    if (setup || list.length < 2) return null;
++    const go = async () => { const from = new Map(todo.map(n => [n.id, n.voice!.src])), done = await run(todo.map(n => ({ id: n.id, text: n.voice!.text!.trim().slice(0, MAX_SPEECH), voice, manner: manner === KEEP ? n.voice!.manner || '' : manner }))); place(done, from); if (done.size) host.toast('success', 'Vozes trocadas', `${done.size} de ${todo.length} falas. Dá para voltar com Desfazer.`); };
++    return <div className="lza-box"><p className="section-label">Trocar a voz de todas as falas</p><VoiceSelects voice={voice} manner={manner} keep disabled={Boolean(busy)} onVoice={setVoice} onManner={setManner} /><button type="button" className="btn ghost sm" disabled={Boolean(busy) || blocked || !todo.length} onClick={() => void go()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{busy || (todo.length ? (todo.length === 1 ? 'Trocar em 1 fala' : `Trocar em ${todo.length} falas`) : 'Todas já usam esta voz')}</button><small className="muted">Cada fala é um pedido à IA. Falas gravadas por você só entram se tiverem o texto escrito.</small>{error && <p role="alert" className="lz-error">{error}</p>}</div>;
++};
++
++// ---------------------------------------------------------------- ordem das falas
++export const SpeechOrder: React.FC = () => {
++    const ed = useEditor(), { data, frame } = ed; if (!frame) return null;
++    const items = slideItems(data.nodes, frame), moves = motionsOf(frame, items), list = speechesOf(frame, items, n => moves.get(n.id)?.delay ?? n.animDelay ?? 0.25); if (!list.some(s => s.id !== frame.id)) return null;
++    const talk = frame.talk || {}, setTalk = (next: SlideTalk | undefined) => ed.change(d => ({ ...d, nodes: d.nodes.map(n => (n.id === frame.id ? { ...n, talk: next } : n)) }));
++    const shift = (at: number, by: number) => { const ids = list.map(s => s.id); [ids[at], ids[at + by]] = [ids[at + by], ids[at]]; ed.change(d => ({ ...d, nodes: d.nodes.map(n => (n.voice && ids.includes(n.id) ? { ...n, voice: { ...n.voice, turn: ids.indexOf(n.id) } } : n)) })); };
++    return <section className="lza-order" aria-label="Ordem das falas"><p className="section-label">Ordem das falas</p>
++        <div className="seg sm" role="group" aria-label="Quando cada fala começa">{([[false, 'Com as animações'], [true, 'Na ordem da lista']] as const).map(([id, label]) => <button key={label} type="button" className={Boolean(talk.list) === id ? 'on' : ''} aria-pressed={Boolean(talk.list) === id} onClick={() => setTalk(id ? { list: true, show: true } : undefined)}>{label}</button>)}</div>
++        <ol>{list.map((s, i) => { const node = items.find(n => n.id === s.id), name = node ? nameOf(node) : 'Narração do slide'; return <li key={s.id}><b>{i + 1}</b><span className="grow"><span className="ellipsis">{name}</span><small className="muted">{`aos ${secondsText(s.at)} · dura ${secondsText(s.seconds)}`}</small></span>{talk.list && <><button type="button" className="icon-btn sm" aria-label={`Falar antes: ${name}`} title="Falar antes" disabled={!i} onClick={() => shift(i, -1)}><ArrowUp size={14} /></button><button type="button" className="icon-btn sm" aria-label={`Falar depois: ${name}`} title="Falar depois" disabled={i === list.length - 1} onClick={() => shift(i, 1)}><ArrowDown size={14} /></button></>}</li>; })}</ol>
++        {talk.list ? <label className="check"><input type="checkbox" checked={Boolean(talk.show)} onChange={e => setTalk({ list: true, ...(e.target.checked ? { show: true } : {}) })} />Cada elemento aparece quando a sua fala começa</label> : <p className="muted small">Cada fala começa quando o elemento aparece. Se outra ainda estiver tocando, ela espera a vez.</p>}</section>;
++};
+diff --git a/components/workspace/Presentations/canvas/editor.css b/components/workspace/Presentations/canvas/editor.css
+index 83c1cb2..2159fe6 100644
+--- a/components/workspace/Presentations/canvas/editor.css
++++ b/components/workspace/Presentations/canvas/editor.css
+@@ -70,11 +70,11 @@ html.dark .lz { --stage: #0a0c18; }
+ .lz-quick { position: absolute; transform: translateX(-50%); display: flex; align-items: center; gap: 1px; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 22px rgba(15, 23, 42, .2); cursor: default; } .lz-quick .ask { padding: 0 10px; height: 30px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; } .lz-quick .ask:hover { background: var(--hover); }
+ .lz-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: var(--stage); }
+ .lz-notes { flex: none; height: 92px; resize: none; padding: 10px 16px; border: 0; border-top: 1px solid var(--border); background: var(--panel); outline: none; font-size: 14px; line-height: 1.5; }
+-.lz-strip { flex: none; display: flex; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); overflow-x: auto; background: var(--panel-2); scrollbar-width: thin; }
++.lz-strip { flex: none; display: flex; gap: 18px; padding: 10px 14px; border-top: 1px solid var(--border); overflow-x: auto; background: var(--panel-2); scrollbar-width: thin; }
+ .lz-page { position: relative; flex: none; width: 128px; cursor: pointer; border-radius: 8px; outline: none; } .lz-page .lz-thumb { border: 1px solid var(--border); } .lz-strip .lz-page.up { width: auto; } .lz-strip .lz-page.up .lz-thumb { height: 96px; width: auto; }
+ .lz-page:focus-visible .lz-thumb, .lz-page:hover .lz-thumb { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); } .lz-page.on .lz-thumb { box-shadow: 0 0 0 2.5px var(--accent); } .lz-page.picked::after { content: ''; position: absolute; inset: 0; border-radius: 8px; background: color-mix(in srgb, var(--accent) 24%, transparent); pointer-events: none; }
+ .lz-page.off .lz-thumb { opacity: .45; } .lz-pageoff { position: absolute; right: 6px; top: 6px; } .lz-pagenum { position: absolute; left: 5px; bottom: 5px; min-width: 18px; padding: 1px 5px; border-radius: 5px; font-size: 10.5px; font-weight: 700; text-align: center; background: rgba(15, 23, 42, .72); color: #fff; }
+-.lz-page[data-drop]::before { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); z-index: 2; } .lz-page[data-drop='before']::before { left: -7px; } .lz-page[data-drop='after']::before { right: -7px; }
++.lz-page[data-drop]::before { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); z-index: 2; } .lz-page[data-drop='before']::before { left: -11px; } .lz-page[data-drop='after']::before { right: -11px; }
+ .lz-ready { display: flex; width: 100%; aspect-ratio: 4 / 3; align-items: center; justify-content: center; padding: 6px; border-radius: 8px; background: var(--panel-2); overflow: hidden; }
+ .lz-tplpages { display: grid; gap: 10px; max-height: 52dvh; overflow: auto; } .lz-tplpages .lz-thumb { border: 1px solid var(--border); }
+ .lz-newpage { flex: none; width: 72px; aspect-ratio: 1; align-self: center; max-height: 72px; border-radius: 8px; border: 1px dashed var(--border); display: grid; place-items: center; color: var(--muted); } .lz-newpage:hover { border-color: var(--accent); color: var(--accent); }
+@@ -318,13 +318,13 @@ html.dark .lz { --stage: #0a0c18; }
+ .lza-use { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; border: 1px solid var(--border); color: var(--text); } .lza-use:hover { border-color: var(--accent); color: var(--accent); } .lza-use.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+ .lza-use .no { display: none; } .lza-use.on:hover { background: #dc2626; border-color: #dc2626; } .lza-use.on:hover .ok, .lza-use.on:focus-visible .ok { display: none; } .lza-use.on:hover .no, .lza-use.on:focus-visible .no { display: block; }
+ .lza-acts { display: flex; flex: none; flex-direction: row !important; } .lza-acts .icon-btn { width: 28px; height: 28px; } .lza-acts .active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); } .lza-item.swapping { border-radius: 10px; outline: 2px dashed var(--accent); outline-offset: 3px; } .lza-swap { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; font-size: 12px; line-height: 1.35; background: var(--accent); color: #fff; } .lza-swap > span { flex: 1; min-width: 0; } .lza-swap svg { flex: none; } .lza-swap .btn { color: #fff; border-color: rgba(255, 255, 255, .5); background: transparent; }
+-.lza-more { padding: 6px 2px 4px 46px; display: grid; gap: 6px; }
++.lza-more { padding: 6px 2px 4px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+ .lza-play { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); transition: background .15s, color .15s; } .lza-play:hover, .lza-play.on { background: var(--accent); color: #fff; } .lza-play.small { width: 30px; height: 30px; } .lza-play svg:not(:first-child:last-child):first-child { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); fill: none; transform: rotate(-90deg); } .lza-play circle { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; animation: lza-run linear forwards; }
+ @keyframes lza-run { to { stroke-dashoffset: 0; } }
+ .lza-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+ .lza-search { position: relative; display: block; } .lza-search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); opacity: .6; pointer-events: none; } .lza-search .input { width: 100%; padding-left: 34px; }
+ .lza-pills { display: flex; flex-wrap: wrap; gap: 5px; } .lza-pills button { padding: 4px 10px; border-radius: 99px; border: 1px solid var(--border); font-size: 12px; font-weight: 600; white-space: nowrap; } .lza-pills button:hover { border-color: var(--accent); } .lza-pills button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+-.lza-where { display: flex; flex-direction: column; gap: 5px; } .lza-where .seg { display: flex; } .lza-where .seg button { flex: 1; justify-content: center; text-align: center; white-space: nowrap; }
++.lza-where { display: flex; flex-direction: column; gap: 5px; } .lza-where .seg { display: flex; } .lza-where .seg button { flex: 1 1 auto; min-width: 0; padding-inline: 5px; justify-content: center; text-align: center; white-space: nowrap; }
+ .lza-balance .seg { display: flex; } .lza-balance .seg button { flex: 1; justify-content: center; text-align: center; }
+ .lza-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+ .lza-voice { display: flex; flex-direction: column; gap: 10px; }
+@@ -343,6 +343,27 @@ html.dark .lz { --stage: #0a0c18; }
+ .lzmk-arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 7px; } .lzmk-arts button { position: relative; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 5px; border: 1px solid var(--border); border-radius: 10px; background: repeating-conic-gradient(#c3cbd7 0 25%, #d9dfe8 0 50%) 0 0 / 12px 12px; } .lzmk-arts button.lzmk-add { background: var(--panel); } .lzmk-arts button:hover:not(:disabled) { border-color: var(--accent); } .lzmk-arts button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); } .lzmk-arts img { width: 100%; height: 100%; min-height: 0; object-fit: contain; } .lzmk-arts small { font-size: 10.5px; line-height: 1; white-space: nowrap; } .lzmk-arts i { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
+ .lzmk-tints { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; } .lzmk-tints > button:first-child { height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 600; } .lzmk-tints > button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); } .lzmk-tints .dot { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(100,116,139,.45); display: grid; place-items: center; }
+ 
++/* Passagens entre os slides */
++.lz-passage { position: absolute; z-index: 3; left: -22px; top: 50%; width: 26px; height: 26px; margin-top: -13px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--muted); box-shadow: 0 1px 4px rgba(15, 23, 42, .16); transition: transform .15s, color .15s, background .15s; } .lz-pagegrid .lz-passage { left: -21px; top: calc(50% - 13px); }
++.lz-passage.own { background: var(--accent); border-color: var(--accent); color: #fff; } .lz-passage.empty { border-style: dashed; box-shadow: none; } .lz-passage:hover, .lz-passage:focus-visible, .lz-passage.open { transform: scale(1.14); border-color: var(--accent); color: var(--accent); } .lz-passage.own:hover, .lz-passage.own:focus-visible, .lz-passage.own.open { color: #fff; }
++.lz-trcard { display: flex; flex-direction: column; gap: 10px; width: min(348px, calc(100vw - 24px)); padding: 12px; } .lz-trcard > b { font-size: 13.5px; }
++.lz-trview { position: relative; display: grid; place-items: center; min-height: 90px; border-radius: 10px; overflow: hidden; background: var(--hover); } .lz-trview canvas { display: block; max-width: 100%; max-height: 200px; width: auto; height: auto; } .lz-trview > svg { position: absolute; } .lz-trview button { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: rgba(8, 10, 20, .72); color: #fff; }
++.lz-trgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .lz-trgrid button { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 6px 3px; border: 1px solid transparent; border-radius: 10px; } .lz-trgrid button:hover { background: var(--hover); } .lz-trgrid button.on { border-color: var(--accent); background: var(--accent-soft); } .lz-trgrid small { font-size: 10.5px; line-height: 1.2; text-align: center; } .lz-trgrid button.on small { font-weight: 700; }
++.lz-trpick { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; } .lz-trpick svg { flex: none; }
++.lz-trlist { display: flex; flex-direction: column; gap: 2px; } .lz-trlist > div { display: flex; align-items: center; gap: 4px; } .lz-trlist > div > button:first-child { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 5px; border-radius: 9px; font-size: 12.5px; text-align: left; } .lz-trlist > div > button:first-child:hover { background: var(--hover); } .lz-trlist b { display: inline-flex; align-items: center; gap: 2px; flex: none; font-variant-numeric: tabular-nums; } .lz-trlist > .btn { align-self: flex-start; margin-top: 4px; }
++.lz-trdemo { position: relative; flex: none; display: block; width: 44px; height: 27px; border-radius: 5px; overflow: hidden; background: #0b0d16; } .lz-trdemo i { position: absolute; inset: 0; border-radius: 4px; background: #c7bdf5; } .lz-trdemo i::after { content: ''; position: absolute; left: 18%; top: 30%; width: 42%; height: 14%; border-radius: 2px; background: #5b21b6; box-shadow: 0 7px 0 -1px rgba(91, 33, 182, .45); } .lz-trdemo i + i { background: #fb923c; } .lz-trdemo i + i::after { left: 30%; top: 22%; width: 40%; height: 54%; border-radius: 50%; background: #fff7ed; box-shadow: none; }
++.lz-trdemo i { animation: 2.2s cubic-bezier(.45, 0, .45, 1) infinite; }
++.t-fly i:first-child { animation-name: tr-flya; } .t-fly i + i { animation-name: tr-flyb; } .t-smooth i:first-child, .t-slide i:first-child { animation-name: tr-outl; } .t-smooth i + i, .t-slide i + i, .t-cover i + i { animation-name: tr-inr; } .t-smooth i { inset: 2px; animation-timing-function: ease-in-out; } .t-up i:first-child { animation-name: tr-outu; } .t-up i + i { animation-name: tr-inu; } .t-cover i + i { box-shadow: -3px 0 7px rgba(0, 0, 0, .5); } .t-wipe i + i { animation-name: tr-wipe; } .t-fade i + i { animation-name: tr-fade; } .t-dark i:first-child { animation-name: tr-darka; } .t-dark i + i { animation-name: tr-darkb; } .t-zoom i + i { animation-name: tr-zoom; } .t-iris i + i { animation-name: tr-iris; } .t-none i + i { animation-name: tr-cut; animation-timing-function: step-end; }
++@keyframes tr-flya { 0%, 10% { transform: none; } 42%, 100% { transform: translateX(-115%) scale(.55); } } @keyframes tr-flyb { 0%, 10% { transform: translateX(115%) scale(.55); } 42% { transform: translateX(45%) scale(.55); } 74%, 100% { transform: none; } }
++@keyframes tr-outl { 0%, 10% { transform: none; } 72%, 100% { transform: translateX(-110%); } } @keyframes tr-inr { 0%, 10% { transform: translateX(110%); } 72%, 100% { transform: none; } } @keyframes tr-outu { 0%, 10% { transform: none; } 72%, 100% { transform: translateY(-100%); } } @keyframes tr-inu { 0%, 10% { transform: translateY(100%); } 72%, 100% { transform: none; } }
++@keyframes tr-wipe { 0%, 10% { clip-path: inset(0 100% 0 0); } 72%, 100% { clip-path: inset(0); } } @keyframes tr-fade { 0%, 10% { opacity: 0; } 72%, 100% { opacity: 1; } } @keyframes tr-darka { 0%, 20% { opacity: 1; } 42%, 100% { opacity: 0; } } @keyframes tr-darkb { 0%, 45% { opacity: 0; } 68%, 100% { opacity: 1; } } @keyframes tr-zoom { 0%, 10% { opacity: 0; transform: scale(.4); } 72%, 100% { opacity: 1; transform: none; } } @keyframes tr-iris { 0%, 10% { clip-path: circle(0); } 72%, 100% { clip-path: circle(75%); } } @keyframes tr-cut { 0% { opacity: 0; } 45%, 100% { opacity: 1; } }
++@media (prefers-reduced-motion: reduce) { .lz-trdemo i { animation-play-state: paused; animation-delay: -1.05s; } }
++
++/* Falas */
++.lza-lines { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; } .lza-lines p { display: flex; gap: 8px; margin: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; line-height: 1.4; } .lza-lines b, .lza-order li > b { flex: none; color: var(--accent); font-variant-numeric: tabular-nums; } .lza-lines span { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
++.lza-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .lza-selects .input { width: 100%; min-width: 0; } .lza-selects .lz-field { min-width: 0; } .lza-change { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
++.lza-order { min-width: 0; overflow: hidden; padding: 10px; border: 1px solid var(--border); border-radius: 12px; } .lza-order .seg { display: flex; } .lza-order .seg button { flex: 1; justify-content: center; text-align: center; } .lza-order ol { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; } .lza-order li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 2px; font-size: 13px; } .lza-order li > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; } .lza-order li small { font-size: 11px; } .lza-order li .icon-btn { flex: none; width: 28px; height: 28px; }
++
+ /* Sons criados com a IA */
+ .lza-maker { display: flex; flex-direction: column; gap: 10px; } .lza-maker > .seg { display: flex; } .lza-maker > .seg button { flex: 1; justify-content: center; gap: 5px; } .lza-maker textarea { font-family: inherit; font-size: 14px; line-height: 1.45; resize: vertical; } .lza-maker .lza-made b, .lza-maker .lza-made small { display: block; } .lza-maker .lza-made { display: flex; flex-direction: column; gap: 10px; } .lza-spots { display: flex; flex-wrap: wrap; gap: 6px; } .lza-maker .lza-pills button { text-align: left; white-space: normal; }
+ .lza-box { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--border); border-radius: 13px; } .lza-create { font-weight: 700; }
+diff --git a/components/workspace/Presentations/canvas/film.ts b/components/workspace/Presentations/canvas/film.ts
+index f52709f..41121ac 100644
+--- a/components/workspace/Presentations/canvas/film.ts
++++ b/components/workspace/Presentations/canvas/film.ts
+@@ -2,6 +2,7 @@
+ import { themeOf } from './backgrounds';
+ import { bundle, rasterize, sceneSvg, type PagePreview } from './draw';
+ import { easeInOut, flight, overlaps, slideItems, slidesToPresent, straightTo, type Rect } from './geometry';
++import { speechesOf } from './speech';
+ import type { CanvasData, CanvasEdge, CanvasNode, Transition } from './types';
+ 
+ interface Motion { type: NonNullable<CanvasNode['anim']>; delay: number; dur: number }
+@@ -24,9 +25,11 @@ const pose = (m: Motion, t: number) => {
+     }
+     return p;
+ };
+-const motionsOf = (items: CanvasNode[]) => {
++/** Entrada de cada elemento do slide. Com a ordem das falas ligada, ele aparece quando a sua fala começa. */
++export const motionsOf = (frame: CanvasNode, items: CanvasNode[]) => {
+     const out = new Map<string, Motion>();
+     items.filter(n => n.anim && n.anim !== 'none').sort((a, b) => a.y - b.y || a.x - b.x).forEach((n, i) => out.set(n.id, { type: n.anim!, delay: LOOPS.has(n.anim!) ? 0 : n.animDelay ?? 0.25 + i * 0.14, dur: n.animDur || 0.7 }));
++    if (frame.talk?.list && frame.talk.show) speechesOf(frame, items, () => 0).forEach(({ id, at }) => { const n = items.find(x => x.id === id), now = out.get(id); if (n && !(now && LOOPS.has(now.type))) out.set(id, { type: now?.type || 'fade', delay: at, dur: now?.dur || 0.7 }); });
+     return out;
+ };
+ /** Área ocupada, contando rotação e sombra. */
+@@ -58,7 +61,7 @@ export class Film {
+     constructor(public data: CanvasData, public pages: Map<string, PagePreview> | undefined, public W: number, public H: number) {
+         this.free = data.view === 'free'; this.auto = !data.nodes.some(n => n.kind === 'frame');
+         this.slides = slidesToPresent(data).map(frame => {
+-            const items = this.auto ? data.nodes.filter(n => overlaps(n, this.camera(frame))) : slideItems(data.nodes, frame), ids = new Set(items.map(n => n.id)), motions = this.auto ? new Map<string, Motion>() : motionsOf(items), entries = [...motions.values()].filter(m => !LOOPS.has(m.type));
++            const items = this.auto ? data.nodes.filter(n => overlaps(n, this.camera(frame))) : slideItems(data.nodes, frame), ids = new Set(items.map(n => n.id)), motions = this.auto ? new Map<string, Motion>() : motionsOf(frame, items), entries = [...motions.values()].filter(m => !LOOPS.has(m.type));
+             return { frame, items, edges: data.edges.filter(e => ids.has(e.from) && ids.has(e.to)), motions, intro: Math.max(0, ...entries.map(m => m.delay + m.dur)), loops: [...motions.values()].some(m => LOOPS.has(m.type)), missing: 0 };
+         });
+     }
+@@ -167,6 +170,12 @@ export class Film {
+         const c = this.spare.getContext('2d')!;
+         this.park(c, b, 0); this.park(g, a, 1e6);
+         if (type === 'slide') { const x = Math.round(this.W * e) * (b >= a ? 1 : -1), copy = g.canvas; g.drawImage(copy, -x, 0); g.drawImage(this.spare, (b >= a ? this.W : -this.W) - x, 0); }
++        else if (type === 'up') { const y = Math.round(this.H * e) * (b >= a ? 1 : -1); g.drawImage(g.canvas, 0, -y); g.drawImage(this.spare, 0, (b >= a ? this.H : -this.H) - y); }
++        else if (type === 'cover') { const x = this.W * (1 - e) * (b >= a ? 1 : -1); g.save(); g.fillStyle = `rgba(0,0,0,${0.35 * e})`; g.fillRect(0, 0, this.W, this.H); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = this.W * 0.03; g.drawImage(this.spare, x, 0); g.restore(); }
++        else if (type === 'wipe') { g.save(); g.beginPath(); g.rect(b >= a ? 0 : this.W * (1 - e), 0, this.W * e, this.H); g.clip(); g.drawImage(this.spare, 0, 0); g.restore(); }
++        else if (type === 'iris') { g.save(); g.beginPath(); g.arc(this.W / 2, this.H / 2, (Math.hypot(this.W, this.H) / 2) * e, 0, Math.PI * 2); g.clip(); g.drawImage(this.spare, 0, 0); g.restore(); }
++        else if (type === 'zoom') { const s = 0.6 + 0.4 * e; g.save(); g.globalAlpha = Math.min(1, e * 1.4); g.translate(this.W / 2, this.H / 2); g.scale(s, s); g.drawImage(this.spare, -this.W / 2, -this.H / 2); g.restore(); }
++        else if (type === 'dark') { if (e >= 0.5) g.drawImage(this.spare, 0, 0); g.fillStyle = `rgba(0,0,0,${1 - Math.abs(e * 2 - 1)})`; g.fillRect(0, 0, this.W, this.H); }
+         else { g.globalAlpha = e; g.drawImage(this.spare, 0, 0); g.globalAlpha = 1; }
+     }
+     /** Elemento sob um ponto do slide parado (em pixels do canvas). */
+diff --git a/components/workspace/Presentations/canvas/importPptx.ts b/components/workspace/Presentations/canvas/importPptx.ts
+index f193ebe..c1b8cf5 100644
+--- a/components/workspace/Presentations/canvas/importPptx.ts
++++ b/components/workspace/Presentations/canvas/importPptx.ts
+@@ -272,7 +272,7 @@ export const readPptx = async (data: ArrayBuffer, onProgress?: (done: number, to
+         if (!frame.text) frame.text = nodes.find(n => n.kind === 'text' && n.text?.trim())?.text?.replace(/\s+/g, ' ').trim().slice(0, 60) || '';
+         const notes = await readXml(zip, relOf(slideRels, 'notesSlide')), body = Array.from(notes?.getElementsByTagNameNS(P, 'sp') || []).find(sp => phOf(sp)?.type === 'body'), said = kids(kid(body, 'txBody'), 'p').map(p => p.textContent || '').join('\n').trim();
+         if (said) frame.notes = said;
+-        const change = inner(doc, P, 'transition'); if (change) { const kind = change.children[0]?.localName; frame.slideTr = (!kind ? undefined : kind === 'fade' ? 'fade' : /push|wipe|cover|pull/.test(kind) ? 'slide' : undefined) as Transition | undefined; }
++        const change = inner(doc, P, 'transition'); if (change) { const kind = change.children[0]?.localName; frame.slideTr = (!kind ? undefined : kind === 'fade' ? (/^(1|true)$/.test(change.children[0].getAttribute('thruBlk') || '') ? 'dark' : 'fade') : kind === 'wipe' ? 'wipe' : kind === 'cover' ? 'cover' : kind === 'circle' ? 'iris' : kind === 'zoom' ? 'zoom' : kind === 'push' && change.children[0].getAttribute('dir') === 'u' ? 'up' : /push|pull/.test(kind) ? 'slide' : undefined) as Transition | undefined; }
+         if (doc.documentElement.getAttribute('show') === '0') frame.hidden = true;
+         out.nodes.push(frame, ...nodes);
+     }
+diff --git a/components/workspace/Presentations/canvas/sound.ts b/components/workspace/Presentations/canvas/sound.ts
+index fbe9faa..e2aa7f5 100644
+--- a/components/workspace/Presentations/canvas/sound.ts
++++ b/components/workspace/Presentations/canvas/sound.ts
+@@ -1,6 +1,7 @@
+ /** Toca trilha, narração e sons dos elementos: ao apresentar, ao gravar e no vídeo exportado, com o mesmo relógio. */
+ import type { FilmSlide } from './film';
+ import { findSound, PREFIX, RATE, renderEffect, renderSong, type Pcm } from './soundBank';
++import { speechesOf, type Speech } from './speech';
+ import type { Clip, DeckAudio } from './types';
+ 
+ const ready = new Map<string, Promise<AudioBuffer>>();
+@@ -39,14 +40,17 @@ export const wavOf = (samples: Float32Array, rate: number) => new Blob([wavBytes
+ 
+ // ---------------------------------------------------------------- o que toca em cada slide
+ export interface Cue { clip: Clip; /** Segundos depois de o slide chegar; negativo: junto com a transição. */ at: number; kind: 'voice' | 'effect' }
+-const VOICE_WAIT = 0.4;
+-export const cuesOf = (slide: Pick<FilmSlide, 'frame' | 'items' | 'motions'>): Cue[] => [
++type Page = Pick<FilmSlide, 'frame' | 'items' | 'motions'>;
++const talks = new WeakMap<Page, Speech[]>();
++/** Falas do slide, com a hora de cada uma. */
++export const talkOf = (slide: Page): Speech[] => { let list = talks.get(slide); if (!list) { list = speechesOf(slide.frame, slide.items, n => slide.motions.get(n.id)?.delay ?? n.animDelay ?? 0.25); talks.set(slide, list); } return list; };
++export const cuesOf = (slide: Page): Cue[] => [
+     ...(slide.frame.sound ? [{ clip: slide.frame.sound, at: slide.frame.sound.delay || -1, kind: 'effect' as const }] : []),
+-    ...(slide.frame.voice ? [{ clip: slide.frame.voice, at: VOICE_WAIT + (slide.frame.voice.delay || 0), kind: 'voice' as const }] : []),
++    ...talkOf(slide).map(({ clip, at }) => ({ clip, at, kind: 'voice' as const })),
+     ...slide.items.flatMap(n => (n.sound && n.kind !== 'frame' ? [{ clip: n.sound, at: (slide.motions.get(n.id)?.delay ?? n.animDelay ?? 0.25) + (n.sound.delay || 0), kind: 'effect' as const }] : [])),
+ ];
+ /** Quanto o slide fica na tela: o tempo escolhido, sem cortar entradas, narração nem vídeos. */
+-export const stayOf = (slide: FilmSlide, seconds = 5, media = 0) => { const voice = slide.frame.voice; return Math.max(slide.frame.hold || seconds, slide.intro + 0.8, voice?.seconds ? VOICE_WAIT + (voice.delay || 0) + voice.seconds + 0.7 : 0, media ? media + 0.5 : 0); };
++export const stayOf = (slide: FilmSlide, seconds = 5, media = 0) => { const last = talkOf(slide).at(-1); return Math.max(slide.frame.hold || seconds, slide.intro + 0.8, last ? last.at + last.seconds + 0.7 : 0, media ? media + 0.5 : 0); };
+ export const hasSound = (slides: FilmSlide[], audio?: DeckAudio) => Boolean(audio?.music) || slides.some(s => cuesOf(s).length);
+ 
+ // ---------------------------------------------------------------- legendas
+@@ -57,8 +61,8 @@ export const captionParts = (text: string, size = 84): { text: string; from: num
+     const weight = parts.map(p => p.length + 6), total = weight.reduce((a, b) => a + b, 0) || 1; let at = 0;
+     return parts.map((p, i) => { const from = at / total; at += weight[i]; return { text: p, from, to: at / total }; });
+ };
+-/** Legenda da narração `t` segundos depois de o slide chegar. */
+-export const captionAt = (voice: Clip | undefined, t: number) => { if (!voice?.text || !voice.seconds) return ''; const k = (t - VOICE_WAIT - (voice.delay || 0)) / voice.seconds; return k < 0 || k >= 1 ? '' : captionParts(voice.text).find(p => k >= p.from && k < p.to)?.text || ''; };
++/** Legenda da fala que está tocando `t` segundos depois de o slide chegar. */
++export const captionAt = (slide: Page | undefined, t: number) => { const now = slide && talkOf(slide).find(s => t >= s.at && t < s.at + s.seconds); if (!now?.clip.text) return ''; const k = (t - now.at) / now.seconds; return captionParts(now.clip.text).find(p => k >= p.from && k < p.to)?.text || ''; };
+ export const drawCaption = (g: CanvasRenderingContext2D, W: number, H: number, text: string) => {
+     if (!text) return;
+     const size = Math.round(Math.min(W, H) * 0.042); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.font = `600 ${size}px Inter, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+@@ -99,23 +103,25 @@ export class Soundtrack {
+     endMusic(seconds = 2, wait = 0) { const m = this.music; if (!m) return; const { audio } = this, at = audio.currentTime + wait, value = this.deck?.music?.volume ?? 0.5; m.fade.gain.cancelScheduledValues(audio.currentTime); m.fade.gain.setValueAtTime(value, at); m.fade.gain.linearRampToValueAtTime(0, at + seconds); m.source.stop(at + seconds + 0.05); this.music = undefined; }
+     /** Encerra com suavidade o que ainda toca do slide anterior. */
+     leave() { this.turn++; const now = this.audio.currentTime; this.playing.forEach(({ source, gain }) => { gain.gain.cancelScheduledValues(now); gain.gain.setValueAtTime(gain.gain.value, now); gain.gain.linearRampToValueAtTime(0, now + FADE); try { source.stop(now + FADE + 0.02); } catch { /* ainda não tinha começado */ } }); this.playing = []; [this.music?.duck.gain, this.effects.gain].forEach(level => { if (!level) return; level.cancelScheduledValues(now); level.setValueAtTime(level.value, now); level.setTargetAtTime(1, now, 0.25); }); }
+-    /** Abaixa música e efeitos nos trechos de fala e sobe nas pausas. */
+-    private balance(spans: [number, number][], start: number) {
++    /** Abaixa música e efeitos nos trechos de fala, no relógio do som, e sobe nas pausas. */
++    private balance(spans: [number, number][]) {
+         const [music, effects] = BALANCE[this.deck?.balance || 'medium'], now = this.audio.currentTime;
+-        ([[this.music?.duck.gain, music], [this.effects.gain, effects]] as const).forEach(([level, low]) => { if (!level || low === 1) return; level.cancelScheduledValues(now); level.setValueAtTime(level.value, now); spans.forEach(([from, to]) => { if (start + to < now) return; level.setTargetAtTime(low, Math.max(now, start + from - 0.3), 0.12); level.setTargetAtTime(1, Math.max(now, start + to + 0.15), 0.35); }); });
++        ([[this.music?.duck.gain, music], [this.effects.gain, effects]] as const).forEach(([level, low]) => { if (!level || low === 1) return; level.cancelScheduledValues(now); level.setValueAtTime(level.value, now); spans.forEach(([from, to]) => { if (to < now) return; level.setTargetAtTime(low, Math.max(now, from - 0.3), 0.12); level.setTargetAtTime(1, Math.max(now, to + 0.15), 0.35); }); });
+     }
+     /** Chegada a um slide. `wait` é o tempo da transição até ele parar na tela. */
+     async enter(slide: FilmSlide, wait: number) {
+         this.leave(); const turn = this.turn, start = this.audio.currentTime + 0.02, cues = cuesOf(slide); if (!cues.length) return;
+         const buffers = await Promise.all(cues.map(c => this.load(c.clip))); if (turn !== this.turn || this.audio.state === 'closed') return;
+-        const now = this.audio.currentTime;
++        const now = this.audio.currentTime, spoken: [number, number][] = [];
+         cues.forEach(({ clip, at, kind }, i) => {
+             const buffer = buffers[i]; if (!buffer) return;
+             const source = this.audio.createBufferSource(), gain = this.audio.createGain(), when = at < 0 ? start : start + wait + at, late = Math.max(0, now - when);
+             if (late >= buffer.duration) return;
+             source.buffer = buffer; gain.gain.value = clip.volume ?? (kind === 'voice' ? 1 : 0.7); source.connect(gain).connect(kind === 'voice' ? this.master : this.effects); source.start(Math.max(now, when), late); this.playing.push({ source, gain });
+-            if (kind === 'voice') this.balance(speechSpans(buffer.getChannelData(0), buffer.sampleRate), when);
++            if (kind === 'voice') spoken.push(...speechSpans(buffer.getChannelData(0), buffer.sampleRate).map(([from, to]): [number, number] => [when + from, when + to]));
+         });
++        // Falas seguidas contam como uma só: a música não sobe e desce no intervalo curto entre elas.
++        if (spoken.length) this.balance(spoken.sort((a, b) => a[0] - b[0]).reduce<[number, number][]>((all, [from, to]) => { const last = all[all.length - 1]; if (last && from - last[1] < PAUSE) last[1] = Math.max(last[1], to); else all.push([from, to]); return all; }, []));
+     }
+     close() { this.leave(); this.endMusic(0.1); setTimeout(() => this.master.disconnect(), 400); }
+ }
+diff --git a/components/workspace/Presentations/canvas/soundAi.ts b/components/workspace/Presentations/canvas/soundAi.ts
+index be180f0..9ebab29 100644
+--- a/components/workspace/Presentations/canvas/soundAi.ts
++++ b/components/workspace/Presentations/canvas/soundAi.ts
+@@ -2,6 +2,8 @@
+ import { hits, instrument, mixdown, n, pad, parseChord, random, RATE, strum, type Bar, type Note, type Pcm, type Voice } from './soundBank';
+ 
+ export type MadeKind = 'music' | 'effect';
++/** O que dá para criar no painel de sons. */
++export type SoundKind = MadeKind | 'voice';
+ export interface MadeSound { kind: MadeKind; name: string; about: string; seconds: number; /** A receita, para pedir ajustes depois. */ recipe: Record<string, unknown>; render: () => Promise<Pcm> }
+ const TONAL: Voice[] = ['piano', 'violao', 'cavaco', 'cordas', 'coral', 'sino', 'caixinha', 'sanfona', 'baixo', 'synth', 'flauta'], DRUMS: Voice[] = ['kick', 'surdo', 'caixa', 'chimbal', 'chocalho', 'triangulo', 'tamborim', 'palma', 'agogo', 'tambor'];
+ const LOUD: Partial<Record<Voice, number>> = { cordas: 0.11, coral: 0.1, sanfona: 0.12, synth: 0.13, baixo: 0.42, kick: 0.6, surdo: 0.55, tambor: 0.5, caixa: 0.3, chimbal: 0.13, chocalho: 0.15, triangulo: 0.14, tamborim: 0.22, palma: 0.28, agogo: 0.18, sino: 0.24, caixinha: 0.26, flauta: 0.26 };
+diff --git a/components/workspace/Presentations/canvas/speech.ts b/components/workspace/Presentations/canvas/speech.ts
+new file mode 100644
+index 0000000..9b57a89
+--- /dev/null
++++ b/components/workspace/Presentations/canvas/speech.ts
+@@ -0,0 +1,24 @@
++/** Falas de um slide: a narração dele e a de cada elemento, sempre uma de cada vez. */
++import type { CanvasNode, Clip } from './types';
++
++export interface Speech { id: string; clip: Clip; /** Segundos depois de o slide chegar. */ at: number; seconds: number }
++/** Silêncio antes da primeira fala e entre uma e outra. */
++export const VOICE_WAIT = 0.4, BETWEEN = 0.45;
++const lengthOf = (clip: Clip) => clip.seconds || (clip.text ? clip.text.length / 14 : 3);
++const byPlace = (a: CanvasNode, b: CanvasNode) => a.y - b.y || a.x - b.x;
++/**
++ * Quando cada fala começa. Com as animações: junto com a entrada do elemento ou, se alguém ainda estiver falando, logo depois.
++ * Na ordem da lista: uma depois da outra, sem depender das entradas.
++ */
++export const speechesOf = (frame: CanvasNode, items: CanvasNode[], entryOf: (n: CanvasNode) => number): Speech[] => {
++    const all = [...(frame.voice ? [frame] : []), ...items.filter(n => n.voice && n.kind !== 'frame').sort(byPlace)], list = Boolean(frame.talk?.list), turn = (n: CanvasNode, i: number) => n.voice!.turn ?? 1000 + i;
++    const wanted = all.map((n, i) => ({ n, rank: list ? turn(n, i) : n === frame ? VOICE_WAIT + (n.voice!.delay || 0) : Math.max(VOICE_WAIT, entryOf(n)) + (n.voice!.delay || 0), i })).sort((a, b) => a.rank - b.rank || a.i - b.i);
++    let free = VOICE_WAIT;
++    return wanted.map(({ n, rank }) => { const clip = n.voice!, at = list ? free + (clip.delay || 0) : Math.max(rank, free), seconds = lengthOf(clip); free = at + seconds + BETWEEN; return { id: n.id, clip, at, seconds }; });
++};
++/** O que há para ler em um elemento. */
++export const wordsOf = (n: CanvasNode): string => (n.kind === 'frame' ? '' : n.table ? [n.table.noHead ? [] : n.table.columns, ...n.table.rows].map(row => row.filter(Boolean).join(', ')).filter(Boolean).join('.\n') : n.text || n.chart?.title || '').replace(/[ \t]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim();
++/** Textos do slide, na ordem de leitura. */
++export const pageWords = (items: CanvasNode[]) => items.filter(n => n.kind !== 'frame').sort(byPlace).map(wordsOf).filter(Boolean).join('\n');
++/** Troca a fala e mantém volume, espera e vez. */
++export const sameSpot = (clip: Clip, old?: Clip): Clip => ({ ...clip, ...(old?.volume !== undefined ? { volume: old.volume } : {}), ...(old?.delay ? { delay: old.delay } : {}), ...(old?.turn !== undefined ? { turn: old.turn } : {}) });
+diff --git a/components/workspace/Presentations/canvas/studioOps.ts b/components/workspace/Presentations/canvas/studioOps.ts
+index e7c0c7a..0274237 100644
+--- a/components/workspace/Presentations/canvas/studioOps.ts
++++ b/components/workspace/Presentations/canvas/studioOps.ts
+@@ -26,7 +26,7 @@ export interface StudioTools {
+     trusted?: (url: string) => boolean;
+ }
+ type Aliases = Map<string, string>;
+-const NEW_PAGE = ['kit', 'colagem'], ON_NODE = ['moldura', 'alinhar', 'inverter', 'formula', 'total', 'tabela_visual'], OTHER = ['mockup', 'foto', 'decoracao', 'video', 'som', 'trilha', 'grafico_completo', 'marca', 'logomarca'];
++const NEW_PAGE = ['kit', 'colagem'], ON_NODE = ['moldura', 'alinhar', 'inverter', 'formula', 'total', 'tabela_visual'], OTHER = ['mockup', 'foto', 'decoracao', 'video', 'som', 'falas', 'trilha', 'grafico_completo', 'marca', 'logomarca'];
+ const ALL = new Set([...NEW_PAGE, ...ON_NODE, ...OTHER]);
+ export const isStudioOp = (op: { op: string }) => ALL.has(op.op);
+ export const makesPage = (op: { op: string }) => NEW_PAGE.includes(op.op);
+@@ -77,6 +77,7 @@ export const studioProblem = (op: StudioOp, data: CanvasData, aliases: Aliases,
+         case 'decoracao': return !decorOf(op.decoracao) ? 'Decoração não encontrada. Veja o assunto "decoracoes" do guia.' : op.slide === ('todos' as any) || frame ? '' : 'Informe "slide" (número ou "todos").';
+         case 'video': return !youtubeId(String(op.endereco || '')) ? 'Informe o endereço de um vídeo do YouTube. Vídeos do computador são enviados no editor.' : node && node.kind !== 'media' ? 'O "id" precisa ser de um vídeo.' : place;
+         case 'som': return op.som !== 'nenhum' && !clipOf(op.som, data, tools) ? 'Som não encontrado. Veja o assunto "sons" do guia ou crie um com apresentacao_som_criar.' : place;
++        case 'falas': return !frame ? 'Informe o slide.' : Array.isArray(op.ordem) && op.ordem.some((id: string) => id !== 'slide' && !nodeOf(data, id, aliases)?.voice) ? 'Em "ordem", use "slide" e os ids de elementos que já têm narração.' : '';
+         case 'trilha': return op.som && !['nenhum', 'nenhuma'].includes(op.som) && !clipOf(op.som, data, tools) ? 'Música não encontrada. Veja o assunto "sons" do guia ou crie uma com apresentacao_som_criar.' : op.equilibrio && !BALANCE[op.equilibrio] ? 'Em "equilibrio", use desligado, leve, medio ou forte.' : '';
+         case 'formula': { if (!node!.table) return 'O "id" precisa ser de uma tabela.'; const t = node!.table, at = columnOf(t.columns, op.coluna), { expr, error } = parseFormula(String(op.formula || ''), t.columns); if (error) return error; if (at < 0 && t.columns.length >= MAX_COLS) return `A tabela já tem ${MAX_COLS} colunas.`; return at >= 0 && loops((t.auto || []).filter(f => f.c !== at), at, expr) ? 'A fórmula depende da própria coluna.' : op.formato && !['brl', 'number', 'percent'].includes(op.formato) ? 'Em "formato", use brl, number ou percent.' : ''; }
+         case 'total': case 'tabela_visual': return !node!.table ? 'O "id" precisa ser de uma tabela.' : op.op === 'tabela_visual' && !TABLE_LOOKS.some(([id]) => id === op.visual) ? `Em "visual", use ${TABLE_LOOKS.map(([id]) => id).join(', ')}.` : '';
+@@ -139,6 +140,10 @@ export const applyStudio = (data: CanvasData, op: StudioOp, frame: CanvasNode |
+         }
+         case 'video': { const media: NonNullable<CanvasNode['media']> = { type: 'youtube', src: `https://www.youtube.com/watch?v=${youtubeId(String(op.endereco))}`, ...(op.nome ? { name: str(op.nome, 120) } : {}), ...(op.automatico ? { auto: true } : {}) }; return node ? mapNode(data, node.id, n => ({ ...n, media })) : frame ? add({ id: uid('n'), kind: 'media', ...boxIn(op, frame, 640, 360), color: '#ffffff', media }) : data; }
+         case 'som': { const clip = op.som === 'nenhum' ? null : clipOf(op.som, data, tools), id = node?.id || frame?.id; return id ? { ...data, nodes: data.nodes.map(n => (n.id === id ? { ...n, sound: clip ? level(op, clip) : undefined } : n)) } : data; }
++        case 'falas': {
++            if (!frame) return data; const order = (Array.isArray(op.ordem) ? op.ordem as string[] : []).map(id => (id === 'slide' ? frame.id : nodeOf(data, id, aliases)?.id || ''));
++            return { ...data, nodes: data.nodes.map(n => (n.id === frame.id || order.includes(n.id) ? { ...n, ...(n.voice && order.includes(n.id) ? { voice: { ...n.voice, turn: order.indexOf(n.id) } } : {}), ...(n.id === frame.id ? { talk: order.length ? { list: true, ...(op.aparecer === false ? {} : { show: true }) } : undefined } : {}) } : n)) };
++        }
+         case 'trilha': {
+             const off = ['nenhum', 'nenhuma'].includes(op.som), clip = op.som && !off ? clipOf(op.som, data, tools) : null, old = data.audio?.music, volume = num(op.volume, 0, 1), music = off ? undefined : clip ? { ...clip, volume: volume ?? old?.volume } : old && volume !== undefined ? { ...old, volume } : old;
+             return { ...data, audio: JSON.parse(JSON.stringify({ ...data.audio, music, ...(op.equilibrio ? { balance: BALANCE[op.equilibrio] } : {}), ...(typeof op.automatico === 'boolean' ? { auto: op.automatico } : {}), ...(typeof op.legendas === 'boolean' ? { captions: op.legendas } : {}) })) };
+@@ -184,7 +189,7 @@ export const studioView = (n: CanvasNode): object => {
+     const mock = mockupOf(n.img?.frame), shell = !mock && n.img?.frame ? FRAMES.find(f => f.id === n.img!.frame) : undefined, word = (mode?: PrintMode) => Object.keys(MODES).find(k => MODES[k] === (mode || 'area')), r2 = (v?: number) => (v === undefined ? undefined : Math.round(v * 100) / 100);
+     return JSON.parse(JSON.stringify({
+         ...(mock ? { mockup: mock.id, produto: mock.label, cor_produto: n.img!.frameColor, acabamento: n.img!.finish === 'flat' ? 'ilustrado' : 'realista', estampas: layersOf(n).map(p => ({ modo: word(p.spot?.mode), tamanho: r2(p.spot?.k), x: r2(p.spot?.x), y: r2(p.spot?.y), giro: p.spot?.r, espaco: p.spot?.gap })) } : {}), ...(shell ? { moldura: shell.id } : {}),
+-        ...(n.media ? { video: n.media.type === 'youtube' ? n.media.src : n.media.name || 'arquivo enviado', automatico: n.media.auto } : {}), ...(n.sound ? { som: n.sound.name } : {}), ...(n.flip ? { invertido: n.flip } : {}),
++        ...(n.media ? { video: n.media.type === 'youtube' ? n.media.src : n.media.name || 'arquivo enviado', automatico: n.media.auto } : {}), ...(n.sound ? { som: n.sound.name } : {}), ...(n.voice ? { narracao: { texto: n.voice.text, voz: n.voice.by, segundos: n.voice.seconds } } : {}), ...(n.flip ? { invertido: n.flip } : {}),
+         ...(n.table?.auto?.length ? { formulas: n.table.auto.map(f => ({ coluna: n.table!.columns[f.c], formula: formulaText(f.expr, n.table!.columns) })) } : {}), ...(n.table?.sum ? { linha_de_total: n.table.footer } : {}), ...(n.chart?.link?.kind === 'table' ? { ligado_a_tabela: true } : {}), ...(n.chart?.series ? { series: n.chart.series } : {}),
+     }));
+ };
+@@ -213,6 +218,7 @@ VÍDEO E SOM (lista no assunto "sons")
+ {"op":"video","slide":1,"endereco":"https://www.youtube.com/watch?v=...","automatico":true}
+ {"op":"trilha","som":"baiao","volume":0.5,"equilibrio":"desligado|leve|medio|forte","automatico":true,"legendas":true} música da apresentação inteira. "equilibrio" abaixa a música durante a narração e sobe no silêncio; "automatico" passa os slides sozinho. "som":"nenhum" tira
+ {"op":"som","slide":1,"som":"passagem","volume":0.7,"espera":0} som quando o slide chega; com "id", quando o elemento aparece. "nenhum" tira
++{"op":"falas","slide":1,"ordem":["slide","ID1","ID2"],"aparecer":true} ordem das narrações do slide e dos elementos, uma depois da outra; "aparecer" faz cada elemento surgir quando a sua fala começa. Sem "ordem", cada fala começa com a entrada do elemento
+ 
+ TABELAS E GRÁFICOS
+ {"op":"formula","id":"e4","coluna":"Total","formula":"Quantidade × Valor unitário","formato":"brl|number|percent"} coluna calculada, nova ou existente. Aceita + − × ÷ ^ %, parênteses, nomes ou letras das colunas e SOMA, MÉDIA, MIN, MAX, TOTAL(coluna), ACUMULADO(coluna), ABS e ARRED(valor; casas). Separe os argumentos com ponto e vírgula
+diff --git a/components/workspace/Presentations/canvas/types.ts b/components/workspace/Presentations/canvas/types.ts
+index 3ffb47c..a58c347 100644
+--- a/components/workspace/Presentations/canvas/types.ts
++++ b/components/workspace/Presentations/canvas/types.ts
+@@ -2,7 +2,7 @@
+ import type { ColumnFormula } from './formula';
+ export type Side = 't' | 'r' | 'b' | 'l';
+ export type EdgeDash = 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'zigzag' | 'wave' | 'double' | 'glow';
+-export type Transition = 'fly' | 'smooth' | 'fade' | 'slide' | 'none';
++export type Transition = 'fly' | 'smooth' | 'fade' | 'slide' | 'up' | 'cover' | 'wipe' | 'dark' | 'zoom' | 'iris' | 'none';
+ export interface NodeLink { type: 'none' | 'page' | 'url' | 'email' | /** Slide desta apresentação. */ 'slide' | /** Arquivo enviado ao Storage. */ 'file'; target: string; label?: string }
+ export type ChartType = 'column' | 'bar' | 'columnGroup' | 'columnStack' | 'barStack' | 'line' | 'lines' | 'pie' | 'donut' | 'half' | 'area' | 'areaStack' | 'dots' | 'scatter' | 'radar' | 'funnel' | 'progress' | 'people' | 'kpi';
+ /** De onde vêm os números, para atualizar depois. */
+@@ -70,8 +70,10 @@ export interface CanvasNode {
+     animDelay?: number;
+     /** Som que toca quando o elemento entra (ou, na moldura, quando o slide chega). */
+     sound?: Clip;
+-    /** Só nas molduras: narração do slide. */
++    /** Narração do elemento ou, na moldura, do slide. */
+     voice?: Clip;
++    /** Só nas molduras: ordem das falas. */
++    talk?: SlideTalk;
+     /** Molduras em que o elemento aparece; vazio: pela posição. */
+     slides?: string[];
+     // Só nas molduras
+@@ -110,7 +112,9 @@ export interface CanvasBg { theme?: string; /** Cor própria (theme 'color'); co
+ export interface PresentSettings { transition: Transition; duration: number; timer?: { mode: 'off' | 'up' | 'down'; minutes: number } }
+ export interface CanvasData { nodes: CanvasNode[]; edges: CanvasEdge[]; bg?: CanvasBg; present?: PresentSettings; style?: DeckStyle; /** Slides um a um ou quadro livre. */ view?: 'slides' | 'free'; recordings?: Recording[]; /** Fontes que vieram com um arquivo importado. */ fonts?: DeckFont[]; /** Trilha e opções de som da apresentação. */ audio?: DeckAudio }
+ /** Som usado na apresentação: endereço do arquivo ou `som:<id>`, da biblioteca do sistema. */
+-export interface Clip { src: string; name: string; /** Duração em segundos. */ seconds?: number; /** De 0 a 1. */ volume?: number; /** Espera, em segundos, depois da hora de começar. */ delay?: number; /** O que é dito: vira legenda. */ text?: string }
++export interface Clip { src: string; name: string; /** Duração em segundos. */ seconds?: number; /** De 0 a 1. */ volume?: number; /** Espera, em segundos, depois da hora de começar. */ delay?: number; /** O que é dito: vira legenda. */ text?: string; /** Narração com IA: a voz e o jeito de falar, para trocar depois. */ by?: string; manner?: string; /** Vez desta fala no slide. */ turn?: number }
++/** Ordem das falas de um slide. Sem nada, cada fala começa quando o elemento aparece. */
++export interface SlideTalk { /** Uma depois da outra, na ordem da lista. */ list?: boolean; /** Cada elemento aparece quando a sua fala começa. */ show?: boolean }
+ export interface DeckAudio { music?: Clip; /** Quanto a música e os efeitos abaixam enquanto alguém fala (padrão: medium). */ balance?: 'off' | 'soft' | 'medium' | 'strong'; /** Passa de slide sozinha ao apresentar. */ auto?: boolean; /** Mostra a narração escrita ao apresentar. */ captions?: boolean; /** Áudios enviados, gravados ou gerados, para usar de novo. */ files?: Clip[] }
+ export interface DeckFont { family: string; url: string }
+ export interface Recording { id: string; url: string; name: string; seconds: number; createdAt: string; by: string }
+diff --git a/components/workspace/Presentations/deckModel.ts b/components/workspace/Presentations/deckModel.ts
+index d7cb865..9228738 100644
+--- a/components/workspace/Presentations/deckModel.ts
++++ b/components/workspace/Presentations/deckModel.ts
+@@ -5,8 +5,8 @@
+ export const SLIDE_W = 1280, SLIDE_H = 720;
+ const GAP = 260, COLUMNS = 5;
+ 
+-export type DeckTransition = 'fly' | 'smooth' | 'fade' | 'slide' | 'none';
+-export const TRANSITION_LABEL: Record<DeckTransition, string> = { fly: 'Voo contínuo', smooth: 'Deslocamento suave', fade: 'Esmaecer', slide: 'Deslizar', none: 'Sem transição' };
++export type DeckTransition = 'fly' | 'smooth' | 'fade' | 'slide' | 'up' | 'cover' | 'wipe' | 'dark' | 'zoom' | 'iris' | 'none';
++export const TRANSITION_LABEL: Record<DeckTransition, string> = { fly: 'Voo contínuo', smooth: 'Deslocamento suave', fade: 'Esmaecer', slide: 'Deslizar', up: 'Empurrar para cima', cover: 'Cobrir', wipe: 'Revelar', dark: 'Passar pelo escuro', zoom: 'Aproximar', iris: 'Círculo', none: 'Sem transição' };
+ export type TimerMode = 'off' | 'up' | 'down';
+ 
+ export interface SlideMeta { notes?: string; transition?: DeckTransition; duration?: number; hidden?: boolean }
+diff --git a/components/workspace/Presentations/pptxExport.ts b/components/workspace/Presentations/pptxExport.ts
+index 0675cd3..e2bad0b 100644
+--- a/components/workspace/Presentations/pptxExport.ts
++++ b/components/workspace/Presentations/pptxExport.ts
+@@ -3,7 +3,7 @@ import type { DeckTransition } from './deckModel';
+ 
+ const transitionXml = (kind: DeckTransition, seconds: number) => {
+     if (kind === 'none') return '';
+-    const effect = { fly: '<p:zoom dir="in"/>', smooth: '<p:push dir="l"/>', slide: '<p:push dir="l"/>', fade: '<p:fade/>' }[kind];
++    const effect = { fly: '<p:zoom dir="in"/>', smooth: '<p:push dir="l"/>', slide: '<p:push dir="l"/>', fade: '<p:fade/>', up: '<p:push dir="u"/>', cover: '<p:cover dir="l"/>', wipe: '<p:wipe dir="r"/>', dark: '<p:fade thruBlk="1"/>', zoom: '<p:zoom dir="in"/>', iris: '<p:circle/>' }[kind];
+     return `<p:transition spd="${seconds < 0.8 ? 'fast' : seconds < 1.4 ? 'med' : 'slow'}">${effect}</p:transition>`;
+ };
+ /** A transição vem depois do mapa de cores e antes das animações, como o formato exige. */

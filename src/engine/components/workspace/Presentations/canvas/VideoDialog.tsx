@@ -5,6 +5,7 @@ import { downloadOrShareFile } from '../../../../utils/mobileExport';
 import { safeName } from '../deckRender';
 import type { PagePreview } from './draw';
 import { clock, Film, ticker, videoType } from './film';
+import { framesOf, slideItems } from './geometry';
 import { captionAt, decode, drawCaption, hasSound, holdSound, Soundtrack, stayOf } from './sound';
 import type { CanvasData, Clip } from './types';
 import { Modal, pickFile, useCanvasHost } from './ui';
@@ -38,7 +39,7 @@ export const recordFilm = async (film: Film, options: VideoOptions): Promise<{ b
     /** Um quadro pronto: slide, legenda e abertura. */
     const paint = (i: number, inside: number, past: number) => {
         const p = plan[i]; if (inside < p.move) film.move(g, i - 1, i, inside / p.move, film.transition(i).type); else film.park(g, i, inside - p.move);
-        if (options.captions) drawCaption(g, film.W, film.H, captionAt(film.slides[i].frame.voice, inside - p.move));
+        if (options.captions) drawCaption(g, film.W, film.H, captionAt(film.slides[i], inside - p.move));
         if (options.curtain) { const t = past + inside, dark = Math.max(0, 1 - t / CURTAIN, 1 - (total - t) / CURTAIN); if (dark > 0) { g.fillStyle = `rgba(0,0,0,${Math.min(1, dark)})`; g.fillRect(0, 0, film.W, film.H); } }
     };
     const enter = (i: number) => {
@@ -77,7 +78,7 @@ export const recordFilm = async (film: Film, options: VideoOptions): Promise<{ b
 
 export const VideoDialog: React.FC<{ data: CanvasData; title: string; pages?: Map<string, PagePreview>; onClose: () => void }> = ({ data, title, pages, onClose }) => {
     const host = useCanvasHost(), abort = useRef<AbortController | null>(null);
-    const voices = data.nodes.filter(n => n.kind === 'frame' && !n.hidden && n.voice).length, written = data.nodes.some(n => n.kind === 'frame' && n.voice?.text);
+    const voices = framesOf(data.nodes).filter(f => !f.hidden && (f.voice || slideItems(data.nodes, f).some(n => n.voice))).length, written = data.nodes.some(n => n.voice?.text);
     const [quality, setQuality] = useState(1080), [seconds, setSeconds] = useState(5), [music, setMusic] = useState<Clip | null>(null), [captions, setCaptions] = useState(Boolean(data.audio?.captions)), [curtain, setCurtain] = useState(true), [progress, setProgress] = useState<[number, number] | null>(null);
     const aspect = Film.aspect(data), size = (h: number) => (aspect >= 1 ? { w: Math.round((h * aspect) / 2) * 2, h } : { w: h, h: Math.round(h / aspect / 2) * 2 });
     const [length, setLength] = useState(0), track = music || data.audio?.music;

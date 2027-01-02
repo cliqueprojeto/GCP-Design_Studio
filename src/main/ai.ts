@@ -136,11 +136,21 @@ export async function speak(t: Omit<Target, 'model'>, r: VoiceRequest): Promise<
     if (!/^[A-Z][a-z]{2,20}$/.test(r.voice)) throw new AiError('Voz desconhecida.');
     const headers = { 'x-goog-api-key': t.key }, listed = await fetch(`${root(t)}/models?pageSize=1000`, { headers, signal: AbortSignal.timeout(20_000) }).then(x => (x.ok ? x.json() : null), () => null) as { models?: { name: string }[] } | null;
     const model = (listed?.models || []).map(m => m.name.replace(/^models\//, '')).filter(id => /^gemini-.*tts/i.test(id)).sort((a, b) => trial(a) - trial(b) || Number(!/flash/i.test(a)) - Number(!/flash/i.test(b)) || version(b) - version(a))[0] || 'gemini-2.5-flash-preview-tts';
-    const manner = r.sample ? '' : String(r.manner || '').slice(0, 200);
-    const out = await post(`${root(t)}/models/${encodeURIComponent(model)}:generateContent`, headers, { contents: [{ role: 'user', parts: [{ text: `Leia no idioma do texto; se for português, com sotaque brasileiro${manner ? `, ${manner}` : ''}:\n\n${text}` }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: r.voice } } } } }, false, AbortSignal.timeout(3 * MINUTES));
+    const manner = r.sample ? '' : String(r.manner || '').slice(0, 200), brazil = /[ãõ]|(^|[^\p{L}])(não|você|uma|com|em|do|da|dos|das|ao|pelo|pela|é)(?!\p{L})/iu.test(text), signal = AbortSignal.timeout(3 * MINUTES);
+    // Da geração 3.8 em diante, o texto é lido ao pé da letra: o jeito de falar vai em um campo à parte e nunca é pronunciado.
+    if (version(model) >= 3.8) {
+        const style = [brazil ? 'sotaque brasileiro' : '', manner].filter(Boolean).join(', ');
+        const out = await post(`${root(t)}/interactions`, headers, { model, input: [{ type: 'user_input', content: [{ type: 'text', text, ...(style ? { annotations: [{ type: 'speech_metadata', style }] } : {}) }] }], response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice: r.voice }] } }, false, signal);
+        if (out.ok) { const sound = (JSON.parse(out.text).steps || []).filter((s: any) => s.type === 'model_output').flatMap((s: any) => s.content || []).filter((c: any) => c.type === 'audio' && c.data).at(-1); if (!sound) throw new AiError('A IA não devolveu a narração. Tente de novo ou mude o texto.'); return playable(Buffer.from(sound.data, 'base64'), String(sound.mime_type || '')); }
+        // Endereço ou formato recusado: segue pelo caminho antigo, só com o texto. Os outros erros são da conta ou do serviço.
+        if (![400, 404, 405, 501].includes(out.status)) throw new AiError(explain(out.status, out.text));
+    }
+    // Nas gerações anteriores, o jeito de falar só existe como pedido antes do texto. Sem ele, vai o texto puro.
+    const out = await post(`${root(t)}/models/${encodeURIComponent(model)}:generateContent`, headers, { contents: [{ role: 'user', parts: [{ text: manner && version(model) < 3.8 ? `Leia ${manner}:\n\n${text}` : text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: r.voice } } } } }, false, signal);
     if (!out.ok) throw new AiError(explain(out.status, out.text));
     const sounds = (JSON.parse(out.text).candidates?.[0]?.content?.parts || []).filter((p: any) => p.inlineData?.data);
     if (!sounds.length) throw new AiError('A IA não devolveu a narração. Tente de novo ou mude o texto.');
-    const type = String(sounds[0].inlineData.mimeType || ''), raw = Buffer.concat(sounds.map((p: any) => Buffer.from(p.inlineData.data, 'base64')));
-    return /wav|mpeg|mp3|ogg/i.test(type) ? { audio: raw.toString('base64'), mimeType: type } : { audio: pcmToWav(raw, Number(/rate=(\d+)/.exec(type)?.[1]) || 24000).toString('base64'), mimeType: 'audio/wav' };
+    return playable(Buffer.concat(sounds.map((p: any) => Buffer.from(p.inlineData.data, 'base64'))), String(sounds[0].inlineData.mimeType || ''));
 }
+/** Som puro ganha o cabeçalho de WAV; o que já toca segue como veio. */
+const playable = (raw: Buffer, type: string) => (raw.subarray(0, 4).toString('latin1') === 'RIFF' ? { audio: raw.toString('base64'), mimeType: 'audio/wav' } : /mpeg|mp3|ogg/i.test(type) ? { audio: raw.toString('base64'), mimeType: type } : { audio: pcmToWav(raw, Number(/rate=(\d+)/.exec(type)?.[1]) || 24000).toString('base64'), mimeType: 'audio/wav' });

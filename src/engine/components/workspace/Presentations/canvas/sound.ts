@@ -1,6 +1,7 @@
 /** Toca trilha, narração e sons dos elementos: ao apresentar, ao gravar e no vídeo exportado, com o mesmo relógio. */
 import type { FilmSlide } from './film';
 import { findSound, PREFIX, RATE, renderEffect, renderSong, type Pcm } from './soundBank';
+import { speechesOf, type Speech } from './speech';
 import type { Clip, DeckAudio } from './types';
 
 const ready = new Map<string, Promise<AudioBuffer>>();
@@ -39,14 +40,17 @@ export const wavOf = (samples: Float32Array, rate: number) => new Blob([wavBytes
 
 // ---------------------------------------------------------------- o que toca em cada slide
 export interface Cue { clip: Clip; /** Segundos depois de o slide chegar; negativo: junto com a transição. */ at: number; kind: 'voice' | 'effect' }
-const VOICE_WAIT = 0.4;
-export const cuesOf = (slide: Pick<FilmSlide, 'frame' | 'items' | 'motions'>): Cue[] => [
+type Page = Pick<FilmSlide, 'frame' | 'items' | 'motions'>;
+const talks = new WeakMap<Page, Speech[]>();
+/** Falas do slide, com a hora de cada uma. */
+export const talkOf = (slide: Page): Speech[] => { let list = talks.get(slide); if (!list) { list = speechesOf(slide.frame, slide.items, n => slide.motions.get(n.id)?.delay ?? n.animDelay ?? 0.25); talks.set(slide, list); } return list; };
+export const cuesOf = (slide: Page): Cue[] => [
     ...(slide.frame.sound ? [{ clip: slide.frame.sound, at: slide.frame.sound.delay || -1, kind: 'effect' as const }] : []),
-    ...(slide.frame.voice ? [{ clip: slide.frame.voice, at: VOICE_WAIT + (slide.frame.voice.delay || 0), kind: 'voice' as const }] : []),
+    ...talkOf(slide).map(({ clip, at }) => ({ clip, at, kind: 'voice' as const })),
     ...slide.items.flatMap(n => (n.sound && n.kind !== 'frame' ? [{ clip: n.sound, at: (slide.motions.get(n.id)?.delay ?? n.animDelay ?? 0.25) + (n.sound.delay || 0), kind: 'effect' as const }] : [])),
 ];
 /** Quanto o slide fica na tela: o tempo escolhido, sem cortar entradas, narração nem vídeos. */
-export const stayOf = (slide: FilmSlide, seconds = 5, media = 0) => { const voice = slide.frame.voice; return Math.max(slide.frame.hold || seconds, slide.intro + 0.8, voice?.seconds ? VOICE_WAIT + (voice.delay || 0) + voice.seconds + 0.7 : 0, media ? media + 0.5 : 0); };
+export const stayOf = (slide: FilmSlide, seconds = 5, media = 0) => { const last = talkOf(slide).at(-1); return Math.max(slide.frame.hold || seconds, slide.intro + 0.8, last ? last.at + last.seconds + 0.7 : 0, media ? media + 0.5 : 0); };
 export const hasSound = (slides: FilmSlide[], audio?: DeckAudio) => Boolean(audio?.music) || slides.some(s => cuesOf(s).length);
 
 // ---------------------------------------------------------------- legendas
@@ -57,8 +61,8 @@ export const captionParts = (text: string, size = 84): { text: string; from: num
     const weight = parts.map(p => p.length + 6), total = weight.reduce((a, b) => a + b, 0) || 1; let at = 0;
     return parts.map((p, i) => { const from = at / total; at += weight[i]; return { text: p, from, to: at / total }; });
 };
-/** Legenda da narração `t` segundos depois de o slide chegar. */
-export const captionAt = (voice: Clip | undefined, t: number) => { if (!voice?.text || !voice.seconds) return ''; const k = (t - VOICE_WAIT - (voice.delay || 0)) / voice.seconds; return k < 0 || k >= 1 ? '' : captionParts(voice.text).find(p => k >= p.from && k < p.to)?.text || ''; };
+/** Legenda da fala que está tocando `t` segundos depois de o slide chegar. */
+export const captionAt = (slide: Page | undefined, t: number) => { const now = slide && talkOf(slide).find(s => t >= s.at && t < s.at + s.seconds); if (!now?.clip.text) return ''; const k = (t - now.at) / now.seconds; return captionParts(now.clip.text).find(p => k >= p.from && k < p.to)?.text || ''; };
 export const drawCaption = (g: CanvasRenderingContext2D, W: number, H: number, text: string) => {
     if (!text) return;
     const size = Math.round(Math.min(W, H) * 0.042); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.font = `600 ${size}px Inter, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -99,23 +103,25 @@ export class Soundtrack {
     endMusic(seconds = 2, wait = 0) { const m = this.music; if (!m) return; const { audio } = this, at = audio.currentTime + wait, value = this.deck?.music?.volume ?? 0.5; m.fade.gain.cancelScheduledValues(audio.currentTime); m.fade.gain.setValueAtTime(value, at); m.fade.gain.linearRampToValueAtTime(0, at + seconds); m.source.stop(at + seconds + 0.05); this.music = undefined; }
     /** Encerra com suavidade o que ainda toca do slide anterior. */
     leave() { this.turn++; const now = this.audio.currentTime; this.playing.forEach(({ source, gain }) => { gain.gain.cancelScheduledValues(now); gain.gain.setValueAtTime(gain.gain.value, now); gain.gain.linearRampToValueAtTime(0, now + FADE); try { source.stop(now + FADE + 0.02); } catch { /* ainda não tinha começado */ } }); this.playing = []; [this.music?.duck.gain, this.effects.gain].forEach(level => { if (!level) return; level.cancelScheduledValues(now); level.setValueAtTime(level.value, now); level.setTargetAtTime(1, now, 0.25); }); }
-    /** Abaixa música e efeitos nos trechos de fala e sobe nas pausas. */
-    private balance(spans: [number, number][], start: number) {
+    /** Abaixa música e efeitos nos trechos de fala, no relógio do som, e sobe nas pausas. */
+    private balance(spans: [number, number][]) {
         const [music, effects] = BALANCE[this.deck?.balance || 'medium'], now = this.audio.currentTime;
-        ([[this.music?.duck.gain, music], [this.effects.gain, effects]] as const).forEach(([level, low]) => { if (!level || low === 1) return; level.cancelScheduledValues(now); level.setValueAtTime(level.value, now); spans.forEach(([from, to]) => { if (start + to < now) return; level.setTargetAtTime(low, Math.max(now, start + from - 0.3), 0.12); level.setTargetAtTime(1, Math.max(now, start + to + 0.15), 0.35); }); });
+        ([[this.music?.duck.gain, music], [this.effects.gain, effects]] as const).forEach(([level, low]) => { if (!level || low === 1) return; level.cancelScheduledValues(now); level.setValueAtTime(level.value, now); spans.forEach(([from, to]) => { if (to < now) return; level.setTargetAtTime(low, Math.max(now, from - 0.3), 0.12); level.setTargetAtTime(1, Math.max(now, to + 0.15), 0.35); }); });
     }
     /** Chegada a um slide. `wait` é o tempo da transição até ele parar na tela. */
     async enter(slide: FilmSlide, wait: number) {
         this.leave(); const turn = this.turn, start = this.audio.currentTime + 0.02, cues = cuesOf(slide); if (!cues.length) return;
         const buffers = await Promise.all(cues.map(c => this.load(c.clip))); if (turn !== this.turn || this.audio.state === 'closed') return;
-        const now = this.audio.currentTime;
+        const now = this.audio.currentTime, spoken: [number, number][] = [];
         cues.forEach(({ clip, at, kind }, i) => {
             const buffer = buffers[i]; if (!buffer) return;
             const source = this.audio.createBufferSource(), gain = this.audio.createGain(), when = at < 0 ? start : start + wait + at, late = Math.max(0, now - when);
             if (late >= buffer.duration) return;
             source.buffer = buffer; gain.gain.value = clip.volume ?? (kind === 'voice' ? 1 : 0.7); source.connect(gain).connect(kind === 'voice' ? this.master : this.effects); source.start(Math.max(now, when), late); this.playing.push({ source, gain });
-            if (kind === 'voice') this.balance(speechSpans(buffer.getChannelData(0), buffer.sampleRate), when);
+            if (kind === 'voice') spoken.push(...speechSpans(buffer.getChannelData(0), buffer.sampleRate).map(([from, to]): [number, number] => [when + from, when + to]));
         });
+        // Falas seguidas contam como uma só: a música não sobe e desce no intervalo curto entre elas.
+        if (spoken.length) this.balance(spoken.sort((a, b) => a[0] - b[0]).reduce<[number, number][]>((all, [from, to]) => { const last = all[all.length - 1]; if (last && from - last[1] < PAUSE) last[1] = Math.max(last[1], to); else all.push([from, to]); return all; }, []));
     }
     close() { this.leave(); this.endMusic(0.1); setTimeout(() => this.master.disconnect(), 400); }
 }

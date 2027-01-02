@@ -447,5 +447,6 @@
  "forró percussão",
  "samba percussão afro",
  "Olá! Esta é a minha voz. Posso narrar a sua apresentação com calma e clareza.",
- "Leia no idioma do texto; se for português, com sotaque brasileiro{0}: {1}"
+ "Leia no idioma do texto; se for português, com sotaque brasileiro{0}: {1}",
+ "Leia {0}: {1}"
 ]

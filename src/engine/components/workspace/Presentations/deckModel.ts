@@ -5,8 +5,8 @@
 export const SLIDE_W = 1280, SLIDE_H = 720;
 const GAP = 260, COLUMNS = 5;
 
-export type DeckTransition = 'fly' | 'smooth' | 'fade' | 'slide' | 'none';
-export const TRANSITION_LABEL: Record<DeckTransition, string> = { fly: 'Voo contínuo', smooth: 'Deslocamento suave', fade: 'Esmaecer', slide: 'Deslizar', none: 'Sem transição' };
+export type DeckTransition = 'fly' | 'smooth' | 'fade' | 'slide' | 'up' | 'cover' | 'wipe' | 'dark' | 'zoom' | 'iris' | 'none';
+export const TRANSITION_LABEL: Record<DeckTransition, string> = { fly: 'Voo contínuo', smooth: 'Deslocamento suave', fade: 'Esmaecer', slide: 'Deslizar', up: 'Empurrar para cima', cover: 'Cobrir', wipe: 'Revelar', dark: 'Passar pelo escuro', zoom: 'Aproximar', iris: 'Círculo', none: 'Sem transição' };
 export type TimerMode = 'off' | 'up' | 'down';
 
 export interface SlideMeta { notes?: string; transition?: DeckTransition; duration?: number; hidden?: boolean }

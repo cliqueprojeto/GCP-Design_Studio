@@ -7,6 +7,7 @@
  * Autoria: Bruno Albertini | Gestão Cultural Pro.
  */
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -159,6 +160,12 @@ await mkdir(join(engine, dirname(DECKS)), { recursive: true });
 await cp(join(web, DECKS), join(engine, DECKS), { recursive: true });
 for (const file of EXTRAS) { await mkdir(dirname(join(engine, file)), { recursive: true }); await cp(join(web, file), join(engine, file)); }
 for (const [from, to] of ASSETS) { await mkdir(dirname(join(root, to)), { recursive: true }); await cp(join(web, from), join(root, to), { recursive: true }); }
+// Novidades feitas primeiro aqui. Quando a versão Web já tem os arquivos indicados, o pacote deixa de ser aplicado.
+const AHEAD = [['narracao-e-transicoes.patch', ['canvas/speech.ts', 'canvas/VoicePanel.tsx', 'canvas/Transitions.tsx']]];
+for (const [name, marks] of AHEAD) {
+    if (marks.every(f => existsSync(join(web, DECKS, f)))) { console.log(`${name}: a versão Web já tem. O pacote pode sair de scripts/motor.`); continue; }
+    if (spawnSync('git', ['apply', '--directory=src/engine', '--whitespace=nowarn', join(root, 'scripts/motor', name)], { cwd: root, stdio: 'inherit' }).status !== 0) { console.error(`${name} não encontrou lugar na versão Web atual. Ajuste o pacote.`); process.exit(1); }
+}
 let failed = 0;
 for (const [file, before, after] of [...PATCHES, ...WORDS]) {
     const path = join(engine, file), text = await readFile(path, 'utf8');

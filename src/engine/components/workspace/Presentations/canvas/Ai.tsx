@@ -1,6 +1,6 @@
 /** Assistente: cria slides, reescreve, reorganiza e ajusta o visual. As mudanças são mostradas antes de valer. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlignLeft, ArrowUp, Check, FileText, Images, Lightbulb, Loader2, NotebookPen, PaintBucket, Palette, Presentation, RefreshCw, Rows3, Shapes, SpellCheck, Undo2, X, Music, PartyPopper } from 'lucide-react';
+import { AlignLeft, ArrowUp, Check, FileText, Images, Lightbulb, Loader2, NotebookPen, PaintBucket, Palette, Presentation, RefreshCw, Rows3, Shapes, SpellCheck, Undo2, X, Mic, Music, PartyPopper } from 'lucide-react';
 import { DEFAULT_AI_MODEL } from '../../../../services/aiSettingsService';
 import { invokeInstitutionGemini } from '../../../../services/institutionGeminiService';
 import type { DeckDoc } from '../deckStore';
@@ -16,7 +16,7 @@ import { canvasFile, imageCanvas, improve, removeBackground } from './images';
 import { styleFrom } from './look';
 import { styleOf } from './palette';
 import { SoundMaker } from './SoundMaker';
-import type { MadeKind } from './soundAi';
+import type { SoundKind } from './soundAi';
 import { useEditor } from './Panels';
 import { brandStyle, canvasOf, type BrandKit } from './store';
 import { slideMarkup } from './Thumb';
@@ -44,9 +44,9 @@ const OnOpen: React.FC<{ run: () => void }> = ({ run }) => { useEffect(run, []);
 export interface AiPreview { data: CanvasData; changes: number; busy: boolean; apply: () => void; discard: () => void }
 interface Item { op: AiOp; label: string; on: boolean }
 
-export const AiPanel: React.FC<{ sel: Set<string>; brand?: BrandKit; title: string; onPreview: (preview: AiPreview | null) => void; /** Abre já na criação de sons. */ start?: MadeKind }> = ({ sel, brand, title, onPreview, start }) => {
+export const AiPanel: React.FC<{ sel: Set<string>; brand?: BrandKit; title: string; onPreview: (preview: AiPreview | null) => void; /** Abre já na criação de sons. */ start?: SoundKind }> = ({ sel, brand, title, onPreview, start }) => {
     const ed = useEditor(), host = useCanvasHost(), alive = useRef(true), run = useRef(0);
-    const [mode, setMode] = useState<'edit' | 'create' | 'sound'>(start ? 'sound' : 'edit'), [sound, setSound] = useState<MadeKind>(start || 'music'), [ask, setAsk] = useState(''), [scope, setScope] = useState<Scope>(sel.size ? 'selection' : 'slide'), [count, setCount] = useState(8), [useBrand, setUseBrand] = useState(Boolean(brand)), [reference, setReference] = useState<{ name: string; style: DeckStyle } | null>(null), [decks, setDecks] = useState<DeckDoc[] | null>(null), [source, setSource] = useState<{ title: string; text: string } | null>(null);
+    const [mode, setMode] = useState<'edit' | 'create' | 'sound'>(start ? 'sound' : 'edit'), [sound, setSound] = useState<SoundKind>(start || 'music'), [ask, setAsk] = useState(''), [scope, setScope] = useState<Scope>(sel.size ? 'selection' : 'slide'), [count, setCount] = useState(8), [useBrand, setUseBrand] = useState(Boolean(brand)), [reference, setReference] = useState<{ name: string; style: DeckStyle } | null>(null), [decks, setDecks] = useState<DeckDoc[] | null>(null), [source, setSource] = useState<{ title: string; text: string } | null>(null);
     const [busy, setBusy] = useState(''), [error, setError] = useState(''), [plan, setPlan] = useState<{ summary: string; items: Item[]; aliases: Aliases; icons: Map<string, string>; creating: boolean; look?: DeckStyle } | null>(null), [undo, setUndo] = useState<CanvasData | null>(null), [next, setNext] = useState<string[]>([]), last = useRef<{ request: string; where: Scope } | null>(null);
     const { quota, setQuota } = useQuota(host.institutionId), out = Boolean(quota?.blocked);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -113,7 +113,7 @@ export const AiPanel: React.FC<{ sel: Set<string>; brand?: BrandKit; title: stri
     if (host.aiSetup) return <>{host.aiSetup}</>;
     return <>
         {!plan && !busy && <div className="lz-aihello"><AiMark size={40} /><p>{mode === 'sound' ? 'Que som você quer criar?' : mode === 'create' ? 'Sobre o que são os slides novos?' : 'O que você quer fazer nesta apresentação?'}</p></div>}
-        {!plan && !busy && mode === 'edit' && <div className="lz-ideas">{IDEAS.map(([Icon, label, prompt, where]) => <button key={label} type="button" disabled={out} onClick={() => { setScope(where); void send(prompt, where); }}><Icon size={16} />{label}</button>)}{([['music', Music, 'Criar uma música'], ['effect', PartyPopper, 'Criar um efeito sonoro']] as const).map(([id, Icon, label]) => <button key={id} type="button" onClick={() => { setSound(id); setMode('sound'); }}><Icon size={16} />{label}</button>)}</div>}
+        {!plan && !busy && mode === 'edit' && <div className="lz-ideas">{IDEAS.map(([Icon, label, prompt, where]) => <button key={label} type="button" disabled={out} onClick={() => { setScope(where); void send(prompt, where); }}><Icon size={16} />{label}</button>)}{([['music', Music, 'Criar uma música'], ['effect', PartyPopper, 'Criar um efeito sonoro'], ['voice', Mic, 'Narrar um texto']] as const).map(([id, Icon, label]) => <button key={id} type="button" onClick={() => { setSound(id); setMode('sound'); }}><Icon size={16} />{label}</button>)}</div>}
         {busy && <p className="row muted" role="status"><Loader2 size={15} className="animate-spin" />{busy}{busy === 'Pensando…' && <button type="button" className="btn ghost xs" onClick={() => { run.current++; setBusy(''); }}>Cancelar</button>}</p>}
         {error && <p role="alert" className="lz-error">{error}</p>}
         {plan && <div className="lz-plan"><b>{plan.summary || 'Mudanças sugeridas'}</b><small className="muted">Já está na página como prévia. Nada muda até você aplicar.</small><div className="row"><button type="button" className="btn ghost xs" onClick={() => setPlan({ ...plan, items: plan.items.map(item => ({ ...item, on: on < plan.items.length })) })}>{on < plan.items.length ? 'Marcar todas' : 'Desmarcar todas'}</button></div>

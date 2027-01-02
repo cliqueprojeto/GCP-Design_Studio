@@ -1,6 +1,6 @@
 /** Criar músicas e efeitos com a IA: ouvir, ajustar, guardar e aplicar. Usado no painel de áudio e no da GCP IA. */
 import React, { useEffect, useRef, useState } from 'react';
-import { AudioLines, Check, Loader2, Music, PartyPopper, RefreshCw } from 'lucide-react';
+import { AudioLines, Check, Loader2, Mic, Music, PartyPopper, RefreshCw } from 'lucide-react';
 import { DEFAULT_AI_MODEL } from '../../../../services/aiSettingsService';
 import { invokeInstitutionGemini } from '../../../../services/institutionGeminiService';
 import { QuotaBar, quotaFromError, useQuota } from './AiQuota';
@@ -8,17 +8,18 @@ import { contentOf } from './geometry';
 import { useEditor } from './Panels';
 import { holdSound, pcmBuffer, toWav } from './sound';
 import { PlayButton, preview, stopPreview } from './SoundPlayer';
-import { EFFECT_PROMPT, MUSIC_PROMPT, readSound, type MadeKind, type MadeSound } from './soundAi';
+import { EFFECT_PROMPT, MUSIC_PROMPT, readSound, type MadeKind, type MadeSound, type SoundKind } from './soundAi';
 import type { Clip } from './types';
 import { useCanvasHost } from './ui';
+import { VoiceForm } from './VoicePanel';
 
 const IDEAS: Record<MadeKind, string[]> = { music: ['Abertura alegre com percussão brasileira', 'Fundo calmo para narração', 'Trilha emocionante que cresce no final', 'Moderna e leve, para dados e resultados'], effect: ['Brilho suave quando o título aparece', 'Batida forte de impacto', 'Passagem rápida de vento', 'Toque de acerto, com três notas'] };
 type Spot = 'deck' | 'slide' | 'node';
-export const SoundMaker: React.FC<{ sel: Set<string>; kind?: MadeKind; /** Com a escolha entre música e efeito. */ pick?: boolean; title?: string }> = ({ sel, kind: first = 'music', pick, title }) => {
+export const SoundMaker: React.FC<{ sel: Set<string>; kind?: SoundKind; /** Com a escolha entre música, efeito e narração. */ pick?: boolean; title?: string }> = ({ sel, kind: first = 'music', pick, title }) => {
     const ed = useEditor(), host = useCanvasHost(), { quota, setQuota } = useQuota(host.institutionId), alive = useRef(true), turn = useRef(0);
-    const [kind, setKind] = useState(first), [ask, setAsk] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState(''), [made, setMade] = useState<{ sound: MadeSound; src: string; buffer: AudioBuffer; saved?: Clip } | null>(null), [team, setTeam] = useState(false);
+    const [choice, setChoice] = useState<SoundKind>(first), kind: MadeKind = choice === 'voice' ? 'music' : choice, [ask, setAsk] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState(''), [made, setMade] = useState<{ sound: MadeSound; src: string; buffer: AudioBuffer; saved?: Clip } | null>(null), [team, setTeam] = useState(false);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-    useEffect(() => { setKind(first); setMade(null); setError(''); }, [first]);
+    useEffect(() => { setChoice(first); setMade(null); setError(''); }, [first]);
     const chosen = ed.data.nodes.filter(n => sel.has(n.id) && n.kind !== 'frame' && !n.locked), out = Boolean(quota?.blocked);
     const make = async (request: string, change?: MadeSound) => {
         if (busy || out) return; const run = ++turn.current; setBusy('make'); setError(''); stopPreview();
@@ -48,8 +49,10 @@ export const SoundMaker: React.FC<{ sel: Set<string>; kind?: MadeKind; /** Com a
     };
     const spots: [Spot, string][] = [...(kind === 'music' ? [['deck', 'Usar na apresentação'] as [Spot, string]] : []), ...(chosen.length ? [['node', chosen.length > 1 ? `Nos ${chosen.length} elementos` : 'No elemento'] as [Spot, string]] : []), ...(ed.frame ? [['slide', 'Neste slide'] as [Spot, string]] : [])];
     if (host.aiSetup) return <>{host.aiSetup}</>;
+    const choices = pick && <div className="seg sm" role="group" aria-label="O que criar">{([['music', 'Música', Music], ['effect', 'Efeito', PartyPopper], ['voice', 'Narração', Mic]] as const).map(([id, label, Icon]) => <button key={id} type="button" className={choice === id ? 'on' : ''} aria-pressed={choice === id} disabled={Boolean(busy)} onClick={() => { setChoice(id); setMade(null); setError(''); }}><Icon size={14} />{label}</button>)}</div>;
+    if (choice === 'voice') return <div className="lza-maker">{choices}<VoiceForm sel={sel} /></div>;
     return <div className="lza-maker">
-        {pick && <div className="seg sm" role="group" aria-label="O que criar">{([['music', 'Música', Music], ['effect', 'Efeito', PartyPopper]] as const).map(([id, label, Icon]) => <button key={id} type="button" className={kind === id ? 'on' : ''} aria-pressed={kind === id} disabled={Boolean(busy)} onClick={() => { setKind(id); setMade(null); setError(''); }}><Icon size={14} />{label}</button>)}</div>}
+        {choices}
         {made && <div className="lza-made"><div className="row"><PlayButton src={made.src} name={made.sound.name} seconds={made.sound.seconds} /><span className="grow"><b>{made.sound.name}</b><small className="muted">{made.sound.about} · {made.sound.seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s</small></span></div>
             <div className="lza-spots">{spots.map(([id, label], i) => <button key={id} type="button" className={`btn sm ${i ? 'ghost' : 'primary'}`} disabled={Boolean(busy)} onClick={() => void use(id)}>{!i && busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : !i && <Check size={14} />}{label}</button>)}<button type="button" className="btn ghost sm" disabled={Boolean(busy) || Boolean(made.saved)} onClick={() => void use(null)}>{made.saved ? 'Guardado' : 'Só guardar'}</button></div>
             {!made.saved && <label className="check"><input type="checkbox" checked={team} onChange={e => setTeam(e.target.checked)} />Guardar também para a equipe</label>}</div>}

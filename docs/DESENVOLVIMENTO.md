@@ -17,6 +17,7 @@ A janela não tem acesso ao Node.js. Ela abre em `gcpds://app/`, com política d
 
 - `PATCHES`: trechos de código que mudam no computador, com o motivo.
 - `WORDS`: textos que falavam de equipe, instituição ou navegador.
+- `AHEAD`: recursos que nasceram no computador e ainda não existem na Web (`scripts/motor/narracao-e-transicoes.patch`). O pacote é aplicado antes dos demais ajustes e deixa de ser usado, sozinho, quando a Web receber os mesmos arquivos. As falas ficam em `canvas/speech.ts` e `canvas/VoicePanel.tsx`; as transições, em `canvas/Transitions.tsx`.
 
 Se um trecho mudar na origem, o comando para e diz qual. `src/engine/shims` imita as funções de banco que o motor usa, gravando no banco local.
 
@@ -51,7 +52,7 @@ Os textos são escritos em português e traduzidos na tela por `src/app/i18n.ts`
 ```bash
 npm run typecheck
 npm test                                # dados, IA com servidor falso, conector, atualização e instalador do Linux
-npm run build && npm run test:app       # aplicativo aberto: basico, links, conteudo, gravacao, exportar, conector, midia, novidades, abas, ia
+npm run build && npm run test:app       # aplicativo aberto: basico, links, conteudo, gravacao, exportar, conector, midia, novidades, abas, falas, passagens, ia
 npm run test:app -- basico "--app=release/mac/GCP Design Studio.app/Contents/MacOS/GCP Design Studio"
 npm run screenshots                     # gera docs/screenshots
 ```

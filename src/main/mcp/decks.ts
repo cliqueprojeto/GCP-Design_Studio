@@ -11,7 +11,8 @@ import { EFFECT_PROMPT, MUSIC_PROMPT } from '../../engine/components/workspace/P
 import { audioView, isStudioOp, studioGuide, studioProblem, STUDIO_FORMAT, STUDIO_TOPICS, type StudioTools } from '../../engine/components/workspace/Presentations/canvas/studioOps';
 import { canvasFields, EMPTY_SCENE } from '../../engine/components/workspace/Presentations/canvas/fields';
 import { FORMATS, clampSize, formatById, fromUnit, matchPages, pageSizeOf, resizePages, sizeText } from '../../engine/components/workspace/Presentations/canvas/formats';
-import { arrangeSlides, contentOf, framesOf } from '../../engine/components/workspace/Presentations/canvas/geometry';
+import { arrangeSlides, contentOf, framesOf, slideItems } from '../../engine/components/workspace/Presentations/canvas/geometry';
+import { sameSpot } from '../../engine/components/workspace/Presentations/canvas/speech';
 import { ICON_WORDS } from '../../engine/components/workspace/Presentations/canvas/iconWords';
 import { STYLES, applyStyle, styleOf } from '../../engine/components/workspace/Presentations/canvas/palette';
 import { SCENES } from '../../engine/components/workspace/Presentations/canvas/scenes';
@@ -205,16 +206,16 @@ tool({
     },
 });
 tool({
-    name: 'apresentacao_narrar', title: 'Narrar slides', kind: 'write',
-    description: 'Gera narração com voz em português do Brasil e coloca nos slides, com legenda. Usa a chave do Google Gemini guardada em Configurações, um pedido por slide: confirme os textos com a pessoa antes. Até 10 slides por vez.',
-    props: { id: ID('da apresentação'), voz: E('Femininas: Kore (firme), Aoede (leve), Leda (jovem), Sulafat (acolhedora), Zephyr (animada). Masculinas: Charon (informativo), Orus (firme), Puck (animado), Achird (amigável), Fenrir (enérgico). Padrão: Kore.', ...VOICES), jeito: S('Jeito de falar, ex.: com calma e acolhimento.', 200), falas: LIST('Uma fala por slide. Cerca de 14 caracteres por segundo.', OBJ({ slide: SLIDE, texto: S('O que será dito.', 1500) }, ['slide', 'texto']), 10) }, required: ['id', 'falas'],
+    name: 'apresentacao_narrar', title: 'Narrar slides e elementos', kind: 'write',
+    description: 'Gera narração com voz em português do Brasil e coloca nos slides ou, com "elemento", em um elemento dele, com legenda. Uma fala nova substitui a anterior, o que serve para trocar a voz. A ordem das falas é a operação "falas". Usa a chave do Google Gemini guardada em Configurações, um pedido por fala: confirme os textos com a pessoa antes. Até 10 falas por vez.',
+    props: { id: ID('da apresentação'), voz: E('Femininas: Kore (firme), Aoede (leve), Leda (jovem), Sulafat (acolhedora), Zephyr (animada). Masculinas: Charon (informativo), Orus (firme), Puck (animado), Achird (amigável), Fenrir (enérgico). Padrão: Kore.', ...VOICES), jeito: S('Jeito de falar, ex.: com calma e acolhimento.', 200), falas: LIST('Uma fala por slide ou elemento. Cerca de 14 caracteres por segundo.', OBJ({ slide: SLIDE, elemento: S('Id do elemento que fala. Vazio: o slide.', 80), texto: S('O que será dito.', 1500) }, ['slide', 'texto']), 10) }, required: ['id', 'falas'],
     run: async (a, x, app) => {
-        const d = deck(a, x.id), room = await openRoom(a, x.id, d), frames = framesOf(room.data.nodes), list = (x.falas as { slide: number; texto: string }[]).filter(f => f.texto.trim());
-        if (!list.length || list.some(f => !frames[f.slide - 1]) || new Set(list.map(f => f.slide)).size < list.length) throw badRequest('slide_invalido', 'Informe uma fala para cada slide existente, sem repetir.');
-        const made: PromiseSettledResult<Clip>[] = []; for (let i = 0; i < list.length; i += 3) made.push(...await Promise.allSettled(list.slice(i, i + 3).map(f => saveVoice(a, f.texto.trim(), x.voz || 'Kore', x.jeito || '')))); const ready = made.flatMap((m, i) => (m.status === 'fulfilled' ? [{ slide: list[i].slide, frame: frames[list[i].slide - 1].id, clip: m.value }] : [])), failed = made.flatMap((m, i) => (m.status === 'rejected' ? [{ slide: list[i].slide, motivo: reasonOf(m.reason) }] : []));
+        const d = deck(a, x.id), room = await openRoom(a, x.id, d), frames = framesOf(room.data.nodes), { aliases } = view(room.data), list = (x.falas as { slide: number; elemento?: string; texto: string }[]).filter(f => f.texto.trim()), goal = (f: { slide: number; elemento?: string }) => (!frames[f.slide - 1] ? undefined : !f.elemento ? frames[f.slide - 1].id : slideItems(room.data.nodes, frames[f.slide - 1]).find(n => n.id === (aliases.get(f.elemento!) || f.elemento))?.id);
+        if (!list.length || list.some(f => !goal(f)) || new Set(list.map(goal)).size < list.length) throw badRequest('slide_invalido', 'Informe uma fala para cada slide ou elemento existente, sem repetir.');
+        const made: PromiseSettledResult<Clip>[] = []; for (let i = 0; i < list.length; i += 3) made.push(...await Promise.allSettled(list.slice(i, i + 3).map(f => saveVoice(a, f.texto.trim(), x.voz || 'Kore', x.jeito || '')))); const ready = made.flatMap((m, i) => (m.status === 'fulfilled' ? [{ slide: list[i].slide, frame: goal(list[i])!, clip: m.value }] : [])), failed = made.flatMap((m, i) => (m.status === 'rejected' ? [{ slide: list[i].slide, motivo: reasonOf(m.reason) }] : []));
         if (!ready.length) throw badRequest('narracao_indisponivel', failed[0].motivo);
         // A voz demora: a apresentação é lida de novo, para não desfazer o que mudou nesse meio tempo.
-        const out = await touch(a, x.id, app, data => { const next = withSounds(data, ready.map(r => r.clip)); return { ...next, nodes: next.nodes.map(n => { const own = ready.find(r => r.frame === n.id); return own ? { ...n, voice: own.clip } : n; }) }; });
+        const out = await touch(a, x.id, app, data => { const next = withSounds(data, ready.map(r => r.clip)); return { ...next, nodes: next.nodes.map(n => { const own = ready.find(r => r.frame === n.id); return own ? { ...n, voice: sameSpot(own.clip, n.voice) } : n; }) }; });
         return { ...out, narrados: ready.map(r => ({ slide: r.slide, segundos: r.clip.seconds })), nao_narrados: failed };
     },
 });

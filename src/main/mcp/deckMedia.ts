@@ -99,5 +99,5 @@ export const VOICES = ['Kore', 'Aoede', 'Leda', 'Sulafat', 'Zephyr', 'Charon', '
 export async function saveVoice(a: Desk, text: string, name: string, manner: string): Promise<Clip> {
     const { audio, mimeType } = await a.speak(text, name, manner), content = Buffer.from(audio, 'base64'), ext = /mpeg|mp3/i.test(mimeType) ? 'mp3' : /ogg/i.test(mimeType) ? 'ogg' : 'wav', clean = text.replace(/\s+/g, ' ').trim();
     const length = ext === 'wav' && content.length > 44 ? (content.length - 44) / (content.readUInt32LE(28) || 48000) : clean.length / 14;
-    return { src: await keep(a, 'audios', `narracao-${name}.${ext}`, content), name: `${name}: ${clean.slice(0, 32)}${clean.length > 32 ? '…' : ''}`, seconds: Math.round(length * 10) / 10, text: clean };
+    return { src: await keep(a, 'audios', `narracao-${name}.${ext}`, content), name: `${name}: ${clean.slice(0, 32)}${clean.length > 32 ? '…' : ''}`, seconds: Math.round(length * 10) / 10, text: clean, by: name, ...(manner ? { manner } : {}) };
 }

@@ -39,3 +39,13 @@ test('voz: escolhe o modelo de fala, devolve WAV e explica o que falta', async (
     assert.match(c.path, /gemini-2\.5-flash-preview-tts:generateContent/); assert.ok(!c.path.includes('chave')); assert.match(c.body.contents[0].parts[0].text, /com calma/); assert.equal(c.body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
     await assert.rejects(speak({ ...t, key: '' }, { text: 'Olá', voice: 'Kore' }), /Google Gemini/); await assert.rejects(speak(t, { text: ' ', voice: 'Kore' }), /texto/); await assert.rejects(speak(t, { text: 'a', voice: '../x' }), /Voz/); answer = () => [200, {}]; await assert.rejects(speak(t, { text: 'Olá', voice: 'Kore' }), /não devolveu/);
 });
+test('voz: na geração 3.8, só o texto é falado; o jeito vai à parte', async () => {
+    const t = { provider: 'gemini' as const, key: 'chave', baseUrl: base }, wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60)]), models = { models: [{ name: 'models/gemini-3.1-flash-tts-preview' }, { name: 'models/gemini-3.8-flash-tts' }] };
+    answer = path => (path.includes('/models?') ? [200, models] : [200, { steps: [{ type: 'model_output', content: [{ type: 'audio', data: wav.toString('base64'), mime_type: 'audio/wav' }] }] }]);
+    const out = await speak(t, { text: 'Uma noite de música.', voice: 'Kore', manner: 'com calma' }), c = calls.at(-1)!, said = c.body.input[0].content[0]; assert.match(c.path, /\/interactions$/); assert.equal(c.body.model, 'gemini-3.8-flash-tts'); assert.equal(said.text, 'Uma noite de música.'); assert.equal(said.annotations[0].style, 'sotaque brasileiro, com calma'); assert.equal(c.body.generation_config.speech_config[0].voice, 'Kore'); assert.deepEqual(Buffer.from(out.audio, 'base64'), wav);
+    await speak(t, { text: 'Good evening.', voice: 'Kore' }); assert.equal(calls.at(-1)!.body.input[0].content[0].annotations, undefined);
+    // Endereço novo recusado: o caminho antigo leva o texto puro, sem instrução.
+    answer = path => (path.includes('/models?') ? [200, models] : path.endsWith('/interactions') ? [404, {}] : [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;rate=24000', data: Buffer.alloc(480).toString('base64') } }] } }] }]);
+    await speak(t, { text: 'Uma noite.', voice: 'Kore', manner: 'com calma' }); assert.equal(calls.at(-1)!.body.contents[0].parts[0].text, 'Uma noite.');
+    const before = calls.length; answer = path => (path.includes('/models?') ? [200, models] : [429, {}]); await assert.rejects(speak(t, { text: 'Oi', voice: 'Kore' })); assert.equal(calls.length - before, 2);
+});

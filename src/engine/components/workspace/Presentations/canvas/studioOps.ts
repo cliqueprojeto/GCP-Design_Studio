@@ -26,7 +26,7 @@ export interface StudioTools {
     trusted?: (url: string) => boolean;
 }
 type Aliases = Map<string, string>;
-const NEW_PAGE = ['kit', 'colagem'], ON_NODE = ['moldura', 'alinhar', 'inverter', 'formula', 'total', 'tabela_visual'], OTHER = ['mockup', 'foto', 'decoracao', 'video', 'som', 'trilha', 'grafico_completo', 'marca', 'logomarca'];
+const NEW_PAGE = ['kit', 'colagem'], ON_NODE = ['moldura', 'alinhar', 'inverter', 'formula', 'total', 'tabela_visual'], OTHER = ['mockup', 'foto', 'decoracao', 'video', 'som', 'falas', 'trilha', 'grafico_completo', 'marca', 'logomarca'];
 const ALL = new Set([...NEW_PAGE, ...ON_NODE, ...OTHER]);
 export const isStudioOp = (op: { op: string }) => ALL.has(op.op);
 export const makesPage = (op: { op: string }) => NEW_PAGE.includes(op.op);
@@ -77,6 +77,7 @@ export const studioProblem = (op: StudioOp, data: CanvasData, aliases: Aliases, 
         case 'decoracao': return !decorOf(op.decoracao) ? 'Decoração não encontrada. Veja o assunto "decoracoes" do guia.' : op.slide === ('todos' as any) || frame ? '' : 'Informe "slide" (número ou "todos").';
         case 'video': return !youtubeId(String(op.endereco || '')) ? 'Informe o endereço de um vídeo do YouTube. Vídeos do computador são enviados no editor.' : node && node.kind !== 'media' ? 'O "id" precisa ser de um vídeo.' : place;
         case 'som': return op.som !== 'nenhum' && !clipOf(op.som, data, tools) ? 'Som não encontrado. Veja o assunto "sons" do guia ou crie um com apresentacao_som_criar.' : place;
+        case 'falas': return !frame ? 'Informe o slide.' : Array.isArray(op.ordem) && op.ordem.some((id: string) => id !== 'slide' && !nodeOf(data, id, aliases)?.voice) ? 'Em "ordem", use "slide" e os ids de elementos que já têm narração.' : '';
         case 'trilha': return op.som && !['nenhum', 'nenhuma'].includes(op.som) && !clipOf(op.som, data, tools) ? 'Música não encontrada. Veja o assunto "sons" do guia ou crie uma com apresentacao_som_criar.' : op.equilibrio && !BALANCE[op.equilibrio] ? 'Em "equilibrio", use desligado, leve, medio ou forte.' : '';
         case 'formula': { if (!node!.table) return 'O "id" precisa ser de uma tabela.'; const t = node!.table, at = columnOf(t.columns, op.coluna), { expr, error } = parseFormula(String(op.formula || ''), t.columns); if (error) return error; if (at < 0 && t.columns.length >= MAX_COLS) return `A tabela já tem ${MAX_COLS} colunas.`; return at >= 0 && loops((t.auto || []).filter(f => f.c !== at), at, expr) ? 'A fórmula depende da própria coluna.' : op.formato && !['brl', 'number', 'percent'].includes(op.formato) ? 'Em "formato", use brl, number ou percent.' : ''; }
         case 'total': case 'tabela_visual': return !node!.table ? 'O "id" precisa ser de uma tabela.' : op.op === 'tabela_visual' && !TABLE_LOOKS.some(([id]) => id === op.visual) ? `Em "visual", use ${TABLE_LOOKS.map(([id]) => id).join(', ')}.` : '';
@@ -139,6 +140,10 @@ export const applyStudio = (data: CanvasData, op: StudioOp, frame: CanvasNode | 
         }
         case 'video': { const media: NonNullable<CanvasNode['media']> = { type: 'youtube', src: `https://www.youtube.com/watch?v=${youtubeId(String(op.endereco))}`, ...(op.nome ? { name: str(op.nome, 120) } : {}), ...(op.automatico ? { auto: true } : {}) }; return node ? mapNode(data, node.id, n => ({ ...n, media })) : frame ? add({ id: uid('n'), kind: 'media', ...boxIn(op, frame, 640, 360), color: '#ffffff', media }) : data; }
         case 'som': { const clip = op.som === 'nenhum' ? null : clipOf(op.som, data, tools), id = node?.id || frame?.id; return id ? { ...data, nodes: data.nodes.map(n => (n.id === id ? { ...n, sound: clip ? level(op, clip) : undefined } : n)) } : data; }
+        case 'falas': {
+            if (!frame) return data; const order = (Array.isArray(op.ordem) ? op.ordem as string[] : []).map(id => (id === 'slide' ? frame.id : nodeOf(data, id, aliases)?.id || ''));
+            return { ...data, nodes: data.nodes.map(n => (n.id === frame.id || order.includes(n.id) ? { ...n, ...(n.voice && order.includes(n.id) ? { voice: { ...n.voice, turn: order.indexOf(n.id) } } : {}), ...(n.id === frame.id ? { talk: order.length ? { list: true, ...(op.aparecer === false ? {} : { show: true }) } : undefined } : {}) } : n)) };
+        }
         case 'trilha': {
             const off = ['nenhum', 'nenhuma'].includes(op.som), clip = op.som && !off ? clipOf(op.som, data, tools) : null, old = data.audio?.music, volume = num(op.volume, 0, 1), music = off ? undefined : clip ? { ...clip, volume: volume ?? old?.volume } : old && volume !== undefined ? { ...old, volume } : old;
             return { ...data, audio: JSON.parse(JSON.stringify({ ...data.audio, music, ...(op.equilibrio ? { balance: BALANCE[op.equilibrio] } : {}), ...(typeof op.automatico === 'boolean' ? { auto: op.automatico } : {}), ...(typeof op.legendas === 'boolean' ? { captions: op.legendas } : {}) })) };
@@ -184,7 +189,7 @@ export const studioView = (n: CanvasNode): object => {
     const mock = mockupOf(n.img?.frame), shell = !mock && n.img?.frame ? FRAMES.find(f => f.id === n.img!.frame) : undefined, word = (mode?: PrintMode) => Object.keys(MODES).find(k => MODES[k] === (mode || 'area')), r2 = (v?: number) => (v === undefined ? undefined : Math.round(v * 100) / 100);
     return JSON.parse(JSON.stringify({
         ...(mock ? { mockup: mock.id, produto: mock.label, cor_produto: n.img!.frameColor, acabamento: n.img!.finish === 'flat' ? 'ilustrado' : 'realista', estampas: layersOf(n).map(p => ({ modo: word(p.spot?.mode), tamanho: r2(p.spot?.k), x: r2(p.spot?.x), y: r2(p.spot?.y), giro: p.spot?.r, espaco: p.spot?.gap })) } : {}), ...(shell ? { moldura: shell.id } : {}),
-        ...(n.media ? { video: n.media.type === 'youtube' ? n.media.src : n.media.name || 'arquivo enviado', automatico: n.media.auto } : {}), ...(n.sound ? { som: n.sound.name } : {}), ...(n.flip ? { invertido: n.flip } : {}),
+        ...(n.media ? { video: n.media.type === 'youtube' ? n.media.src : n.media.name || 'arquivo enviado', automatico: n.media.auto } : {}), ...(n.sound ? { som: n.sound.name } : {}), ...(n.voice ? { narracao: { texto: n.voice.text, voz: n.voice.by, segundos: n.voice.seconds } } : {}), ...(n.flip ? { invertido: n.flip } : {}),
         ...(n.table?.auto?.length ? { formulas: n.table.auto.map(f => ({ coluna: n.table!.columns[f.c], formula: formulaText(f.expr, n.table!.columns) })) } : {}), ...(n.table?.sum ? { linha_de_total: n.table.footer } : {}), ...(n.chart?.link?.kind === 'table' ? { ligado_a_tabela: true } : {}), ...(n.chart?.series ? { series: n.chart.series } : {}),
     }));
 };
@@ -213,6 +218,7 @@ VÍDEO E SOM (lista no assunto "sons")
 {"op":"video","slide":1,"endereco":"https://www.youtube.com/watch?v=...","automatico":true}
 {"op":"trilha","som":"baiao","volume":0.5,"equilibrio":"desligado|leve|medio|forte","automatico":true,"legendas":true} música da apresentação inteira. "equilibrio" abaixa a música durante a narração e sobe no silêncio; "automatico" passa os slides sozinho. "som":"nenhum" tira
 {"op":"som","slide":1,"som":"passagem","volume":0.7,"espera":0} som quando o slide chega; com "id", quando o elemento aparece. "nenhum" tira
+{"op":"falas","slide":1,"ordem":["slide","ID1","ID2"],"aparecer":true} ordem das narrações do slide e dos elementos, uma depois da outra; "aparecer" faz cada elemento surgir quando a sua fala começa. Sem "ordem", cada fala começa com a entrada do elemento
 
 TABELAS E GRÁFICOS
 {"op":"formula","id":"e4","coluna":"Total","formula":"Quantidade × Valor unitário","formato":"brl|number|percent"} coluna calculada, nova ou existente. Aceita + − × ÷ ^ %, parênteses, nomes ou letras das colunas e SOMA, MÉDIA, MIN, MAX, TOTAL(coluna), ACUMULADO(coluna), ABS e ARRED(valor; casas). Separe os argumentos com ponto e vírgula

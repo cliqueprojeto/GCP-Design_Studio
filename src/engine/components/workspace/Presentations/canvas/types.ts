@@ -2,7 +2,7 @@
 import type { ColumnFormula } from './formula';
 export type Side = 't' | 'r' | 'b' | 'l';
 export type EdgeDash = 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'zigzag' | 'wave' | 'double' | 'glow';
-export type Transition = 'fly' | 'smooth' | 'fade' | 'slide' | 'none';
+export type Transition = 'fly' | 'smooth' | 'fade' | 'slide' | 'up' | 'cover' | 'wipe' | 'dark' | 'zoom' | 'iris' | 'none';
 export interface NodeLink { type: 'none' | 'page' | 'url' | 'email' | /** Slide desta apresentação. */ 'slide' | /** Arquivo enviado ao Storage. */ 'file'; target: string; label?: string }
 export type ChartType = 'column' | 'bar' | 'columnGroup' | 'columnStack' | 'barStack' | 'line' | 'lines' | 'pie' | 'donut' | 'half' | 'area' | 'areaStack' | 'dots' | 'scatter' | 'radar' | 'funnel' | 'progress' | 'people' | 'kpi';
 /** De onde vêm os números, para atualizar depois. */
@@ -70,8 +70,10 @@ export interface CanvasNode {
     animDelay?: number;
     /** Som que toca quando o elemento entra (ou, na moldura, quando o slide chega). */
     sound?: Clip;
-    /** Só nas molduras: narração do slide. */
+    /** Narração do elemento ou, na moldura, do slide. */
     voice?: Clip;
+    /** Só nas molduras: ordem das falas. */
+    talk?: SlideTalk;
     /** Molduras em que o elemento aparece; vazio: pela posição. */
     slides?: string[];
     // Só nas molduras
@@ -110,7 +112,9 @@ export interface CanvasBg { theme?: string; /** Cor própria (theme 'color'); co
 export interface PresentSettings { transition: Transition; duration: number; timer?: { mode: 'off' | 'up' | 'down'; minutes: number } }
 export interface CanvasData { nodes: CanvasNode[]; edges: CanvasEdge[]; bg?: CanvasBg; present?: PresentSettings; style?: DeckStyle; /** Slides um a um ou quadro livre. */ view?: 'slides' | 'free'; recordings?: Recording[]; /** Fontes que vieram com um arquivo importado. */ fonts?: DeckFont[]; /** Trilha e opções de som da apresentação. */ audio?: DeckAudio }
 /** Som usado na apresentação: endereço do arquivo ou `som:<id>`, da biblioteca do sistema. */
-export interface Clip { src: string; name: string; /** Duração em segundos. */ seconds?: number; /** De 0 a 1. */ volume?: number; /** Espera, em segundos, depois da hora de começar. */ delay?: number; /** O que é dito: vira legenda. */ text?: string }
+export interface Clip { src: string; name: string; /** Duração em segundos. */ seconds?: number; /** De 0 a 1. */ volume?: number; /** Espera, em segundos, depois da hora de começar. */ delay?: number; /** O que é dito: vira legenda. */ text?: string; /** Narração com IA: a voz e o jeito de falar, para trocar depois. */ by?: string; manner?: string; /** Vez desta fala no slide. */ turn?: number }
+/** Ordem das falas de um slide. Sem nada, cada fala começa quando o elemento aparece. */
+export interface SlideTalk { /** Uma depois da outra, na ordem da lista. */ list?: boolean; /** Cada elemento aparece quando a sua fala começa. */ show?: boolean }
 export interface DeckAudio { music?: Clip; /** Quanto a música e os efeitos abaixam enquanto alguém fala (padrão: medium). */ balance?: 'off' | 'soft' | 'medium' | 'strong'; /** Passa de slide sozinha ao apresentar. */ auto?: boolean; /** Mostra a narração escrita ao apresentar. */ captions?: boolean; /** Áudios enviados, gravados ou gerados, para usar de novo. */ files?: Clip[] }
 export interface DeckFont { family: string; url: string }
 export interface Recording { id: string; url: string; name: string; seconds: number; createdAt: string; by: string }

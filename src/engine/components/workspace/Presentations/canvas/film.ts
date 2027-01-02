@@ -2,6 +2,7 @@
 import { themeOf } from './backgrounds';
 import { bundle, rasterize, sceneSvg, type PagePreview } from './draw';
 import { easeInOut, flight, overlaps, slideItems, slidesToPresent, straightTo, type Rect } from './geometry';
+import { speechesOf } from './speech';
 import type { CanvasData, CanvasEdge, CanvasNode, Transition } from './types';
 
 interface Motion { type: NonNullable<CanvasNode['anim']>; delay: number; dur: number }
@@ -24,9 +25,11 @@ const pose = (m: Motion, t: number) => {
     }
     return p;
 };
-const motionsOf = (items: CanvasNode[]) => {
+/** Entrada de cada elemento do slide. Com a ordem das falas ligada, ele aparece quando a sua fala começa. */
+export const motionsOf = (frame: CanvasNode, items: CanvasNode[]) => {
     const out = new Map<string, Motion>();
     items.filter(n => n.anim && n.anim !== 'none').sort((a, b) => a.y - b.y || a.x - b.x).forEach((n, i) => out.set(n.id, { type: n.anim!, delay: LOOPS.has(n.anim!) ? 0 : n.animDelay ?? 0.25 + i * 0.14, dur: n.animDur || 0.7 }));
+    if (frame.talk?.list && frame.talk.show) speechesOf(frame, items, () => 0).forEach(({ id, at }) => { const n = items.find(x => x.id === id), now = out.get(id); if (n && !(now && LOOPS.has(now.type))) out.set(id, { type: now?.type || 'fade', delay: at, dur: now?.dur || 0.7 }); });
     return out;
 };
 /** Área ocupada, contando rotação e sombra. */
@@ -58,7 +61,7 @@ export class Film {
     constructor(public data: CanvasData, public pages: Map<string, PagePreview> | undefined, public W: number, public H: number) {
         this.free = data.view === 'free'; this.auto = !data.nodes.some(n => n.kind === 'frame');
         this.slides = slidesToPresent(data).map(frame => {
-            const items = this.auto ? data.nodes.filter(n => overlaps(n, this.camera(frame))) : slideItems(data.nodes, frame), ids = new Set(items.map(n => n.id)), motions = this.auto ? new Map<string, Motion>() : motionsOf(items), entries = [...motions.values()].filter(m => !LOOPS.has(m.type));
+            const items = this.auto ? data.nodes.filter(n => overlaps(n, this.camera(frame))) : slideItems(data.nodes, frame), ids = new Set(items.map(n => n.id)), motions = this.auto ? new Map<string, Motion>() : motionsOf(frame, items), entries = [...motions.values()].filter(m => !LOOPS.has(m.type));
             return { frame, items, edges: data.edges.filter(e => ids.has(e.from) && ids.has(e.to)), motions, intro: Math.max(0, ...entries.map(m => m.delay + m.dur)), loops: [...motions.values()].some(m => LOOPS.has(m.type)), missing: 0 };
         });
     }
@@ -167,6 +170,12 @@ export class Film {
         const c = this.spare.getContext('2d')!;
         this.park(c, b, 0); this.park(g, a, 1e6);
         if (type === 'slide') { const x = Math.round(this.W * e) * (b >= a ? 1 : -1), copy = g.canvas; g.drawImage(copy, -x, 0); g.drawImage(this.spare, (b >= a ? this.W : -this.W) - x, 0); }
+        else if (type === 'up') { const y = Math.round(this.H * e) * (b >= a ? 1 : -1); g.drawImage(g.canvas, 0, -y); g.drawImage(this.spare, 0, (b >= a ? this.H : -this.H) - y); }
+        else if (type === 'cover') { const x = this.W * (1 - e) * (b >= a ? 1 : -1); g.save(); g.fillStyle = `rgba(0,0,0,${0.35 * e})`; g.fillRect(0, 0, this.W, this.H); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = this.W * 0.03; g.drawImage(this.spare, x, 0); g.restore(); }
+        else if (type === 'wipe') { g.save(); g.beginPath(); g.rect(b >= a ? 0 : this.W * (1 - e), 0, this.W * e, this.H); g.clip(); g.drawImage(this.spare, 0, 0); g.restore(); }
+        else if (type === 'iris') { g.save(); g.beginPath(); g.arc(this.W / 2, this.H / 2, (Math.hypot(this.W, this.H) / 2) * e, 0, Math.PI * 2); g.clip(); g.drawImage(this.spare, 0, 0); g.restore(); }
+        else if (type === 'zoom') { const s = 0.6 + 0.4 * e; g.save(); g.globalAlpha = Math.min(1, e * 1.4); g.translate(this.W / 2, this.H / 2); g.scale(s, s); g.drawImage(this.spare, -this.W / 2, -this.H / 2); g.restore(); }
+        else if (type === 'dark') { if (e >= 0.5) g.drawImage(this.spare, 0, 0); g.fillStyle = `rgba(0,0,0,${1 - Math.abs(e * 2 - 1)})`; g.fillRect(0, 0, this.W, this.H); }
         else { g.globalAlpha = e; g.drawImage(this.spare, 0, 0); g.globalAlpha = 1; }
     }
     /** Elemento sob um ponto do slide parado (em pixels do canvas). */

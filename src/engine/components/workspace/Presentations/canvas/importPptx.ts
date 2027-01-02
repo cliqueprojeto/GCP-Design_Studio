@@ -272,7 +272,7 @@ export const readPptx = async (data: ArrayBuffer, onProgress?: (done: number, to
         if (!frame.text) frame.text = nodes.find(n => n.kind === 'text' && n.text?.trim())?.text?.replace(/\s+/g, ' ').trim().slice(0, 60) || '';
         const notes = await readXml(zip, relOf(slideRels, 'notesSlide')), body = Array.from(notes?.getElementsByTagNameNS(P, 'sp') || []).find(sp => phOf(sp)?.type === 'body'), said = kids(kid(body, 'txBody'), 'p').map(p => p.textContent || '').join('\n').trim();
         if (said) frame.notes = said;
-        const change = inner(doc, P, 'transition'); if (change) { const kind = change.children[0]?.localName; frame.slideTr = (!kind ? undefined : kind === 'fade' ? 'fade' : /push|wipe|cover|pull/.test(kind) ? 'slide' : undefined) as Transition | undefined; }
+        const change = inner(doc, P, 'transition'); if (change) { const kind = change.children[0]?.localName; frame.slideTr = (!kind ? undefined : kind === 'fade' ? (/^(1|true)$/.test(change.children[0].getAttribute('thruBlk') || '') ? 'dark' : 'fade') : kind === 'wipe' ? 'wipe' : kind === 'cover' ? 'cover' : kind === 'circle' ? 'iris' : kind === 'zoom' ? 'zoom' : kind === 'push' && change.children[0].getAttribute('dir') === 'u' ? 'up' : /push|pull/.test(kind) ? 'slide' : undefined) as Transition | undefined; }
         if (doc.documentElement.getAttribute('show') === '0') frame.hidden = true;
         out.nodes.push(frame, ...nodes);
     }

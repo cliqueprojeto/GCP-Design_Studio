@@ -12,6 +12,9 @@ Abas, produção audiovisual, mockups de produtos e importação fiel de PDF.
 - **Mockups**: 48 produtos realistas ou ilustrados (camisetas, canecas, ecobags, tags, banner, windbanner, embalagens, telas) e 10 kits prontos. Várias imagens na mesma peça, com tamanho, lugar e giro, estampa na peça inteira ou repetida como tecido.
 - **Áudio**: músicas e efeitos próprios, gravação de voz, sons em slides e elementos, legendas e equilíbrio automático: a música abaixa durante a fala e volta nas pausas. Prévia antes de usar.
 - **Voz, música e efeitos com IA**, com a sua chave.
+- **Narrar um elemento**: botão direito › Som › Narrar este texto. O texto é lido do próprio elemento (também de tabelas e gráficos) e você escolhe a voz.
+- **Ordem das falas**: junto com a animação de cada elemento ou em sequência, na ordem que você definir, com cada elemento surgindo na sua fala. A troca da voz pode ser feita em uma fala ou em todas de uma vez.
+- **Transições entre os slides**: botão entre as miniaturas para escolher, ver como fica, aplicar em todos ou tirar. Seis novas: empurrar para cima, cobrir, revelar, passar pelo escuro, aproximar e círculo.
 - **Vídeo da apresentação** com trilha, narração, efeitos e legendas.
 - **Kit de marca completo**: várias versões do logotipo, paletas, voz da marca, modelos, gráficos e conferência da apresentação com correção em um clique.
 - **Tabelas com fórmulas** e galeria de gráficos com miniaturas.
